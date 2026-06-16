@@ -7,7 +7,7 @@ import { fileURLToPath } from "url";
 import { dirname, join } from "path";
 import {
   createGame, viewFor, step, endTurn, advance, botStep, checkWin,
-  removeHand, placeProp, draw, log, rentFor, propsIn, isFull, fullColors,
+  removeHand, placeProp, draw, log, announce, rentFor, propsIn, isFull, fullColors,
   bldsIn, payAssets, transferAssets, bankTotal, SETS, ORDER, ACT,
 } from "./engine.js";
 
@@ -180,24 +180,24 @@ io.on("connection", (socket) => {
     if (!card) return;
     const others = g.players.map((_, x) => x).filter((x) => x !== me);
 
-    if (action === "passgo") { removeHand(p, cardId); g.discard.push(card); draw(g, me, 2); g.plays--; log(g, `${p.name} plays Pass Go.`); return; }
-    if (action === "birthday") { removeHand(p, cardId); g.discard.push(card); g.plays--; log(g, `🎂 ${p.name} declares a birthday!`); g.pend = { type: "birthday", src: me, amount: 2, queue: others }; step(g); return; }
+    if (action === "passgo") { removeHand(p, cardId); g.discard.push(card); draw(g, me, 2); g.plays--; log(g, `${p.name} plays Pass Go.`); announce(g, { kind: "passgo", actor: me, impact: "Draws 2 cards" }); return; }
+    if (action === "birthday") { removeHand(p, cardId); g.discard.push(card); g.plays--; log(g, `🎂 ${p.name} declares a birthday!`); announce(g, { kind: "birthday", actor: me, impact: "Everyone pays $2M!" }); g.pend = { type: "birthday", src: me, amount: 2, queue: others }; step(g); return; }
     if (action === "debtcollector") {
       const t = payload.target;
       if (!others.includes(t)) return;
-      removeHand(p, cardId); g.discard.push(card); g.plays--; log(g, `${p.name} sends a Debt Collector after ${g.players[t].name}.`); g.pend = { type: "debt", src: me, amount: 5, queue: [t] }; step(g); return;
+      removeHand(p, cardId); g.discard.push(card); g.plays--; log(g, `${p.name} sends a Debt Collector after ${g.players[t].name}.`); announce(g, { kind: "debtcollector", actor: me, target: t, impact: "$5M please!" }); g.pend = { type: "debt", src: me, amount: 5, queue: [t] }; step(g); return;
     }
     if (action === "dealbreaker") {
       const { target, color } = payload;
       if (!others.includes(target) || !isFull(g.players[target], color)) return;
-      removeHand(p, cardId); g.discard.push(card); g.plays--; log(g, `${p.name} plays Deal Breaker on ${g.players[target].name}!`); g.pend = { type: "break", src: me, queue: [target], color }; step(g); return;
+      removeHand(p, cardId); g.discard.push(card); g.plays--; log(g, `${p.name} plays Deal Breaker on ${g.players[target].name}!`); announce(g, { kind: "dealbreaker", actor: me, target, impact: `Steals the ${SETS[color].label} set!`, big: true }); g.pend = { type: "break", src: me, queue: [target], color }; step(g); return;
     }
     if (action === "slydeal") {
       const { target, color, targetCardId } = payload;
       const tp = g.players[target];
       if (!others.includes(target) || isFull(tp, color)) return;
       if (!propsIn(tp, color).some((c) => c.id === targetCardId)) return;
-      removeHand(p, cardId); g.discard.push(card); g.plays--; log(g, `${p.name} plays Sly Deal on ${tp.name}.`); g.pend = { type: "sly", src: me, queue: [target], fromColor: color, cardId: targetCardId }; step(g); return;
+      removeHand(p, cardId); g.discard.push(card); g.plays--; log(g, `${p.name} plays Sly Deal on ${tp.name}.`); announce(g, { kind: "slydeal", actor: me, target, impact: "Swipes a property!" }); g.pend = { type: "sly", src: me, queue: [target], fromColor: color, cardId: targetCardId }; step(g); return;
     }
     if (action === "forceddeal") {
       const { target, theirColor, theirId, myColor, myId } = payload;
@@ -205,7 +205,7 @@ io.on("connection", (socket) => {
       if (!others.includes(target) || isFull(tp, theirColor) || isFull(p, myColor)) return;
       if (!propsIn(tp, theirColor).some((c) => c.id === theirId)) return;
       if (!propsIn(p, myColor).some((c) => c.id === myId)) return;
-      removeHand(p, cardId); g.discard.push(card); g.plays--; log(g, `${p.name} plays Forced Deal on ${tp.name}.`); g.pend = { type: "forced", src: me, queue: [target], theirColor, theirId, myColor, myId }; step(g); return;
+      removeHand(p, cardId); g.discard.push(card); g.plays--; log(g, `${p.name} plays Forced Deal on ${tp.name}.`); announce(g, { kind: "forceddeal", actor: me, target, impact: "Forces a swap!" }); g.pend = { type: "forced", src: me, queue: [target], theirColor, theirId, myColor, myId }; step(g); return;
     }
     if (action === "house" || action === "hotel") {
       const { color } = payload;
@@ -214,7 +214,7 @@ io.on("connection", (socket) => {
       const hasHotel = bldsIn(p, color).some((b) => b.action === "hotel");
       if (action === "house" && hasHouse) return;
       if (action === "hotel" && (!hasHouse || hasHotel)) return;
-      removeHand(p, cardId); p.props[color].push(card); g.plays--; log(g, `${p.name} adds a ${ACT[action].name} to ${SETS[color].label}.`); return;
+      removeHand(p, cardId); p.props[color].push(card); g.plays--; log(g, `${p.name} adds a ${ACT[action].name} to ${SETS[color].label}.`); announce(g, { kind: action, actor: me, impact: `Boosts ${SETS[color].label} rent` }); return;
     }
   }));
 
@@ -235,6 +235,7 @@ io.on("connection", (socket) => {
     if (card.colors === "all") { if (!others.includes(target)) { queue = [others[0]]; } else queue = [target]; }
     else queue = others;
     log(g, `${p.name} charges $${amt}M rent on ${SETS[color].label}${dtrUsed ? ` (×${Math.pow(2, dtrUsed)})` : ""}.`);
+    announce(g, { kind: "rent", actor: me, impact: `$${amt}M rent on ${SETS[color].label}${dtrUsed ? " (DOUBLED!)" : ""}` });
     g.pend = { type: "rent", src: me, amount: amt, queue };
     step(g);
   }));
@@ -267,7 +268,7 @@ io.on("connection", (socket) => {
     const dp = g.players[g.inter.decider];
     if (play) {
       const j = dp.hand.find((c) => c.action === "justsayno");
-      if (j) { dp.hand = dp.hand.filter((c) => c.id !== j.id); g.discard.push(j); g.pend.jsn.cancels++; log(g, `🚫 ${dp.name} plays Just Say No!`); }
+      if (j) { dp.hand = dp.hand.filter((c) => c.id !== j.id); g.discard.push(j); g.pend.jsn.cancels++; log(g, `🚫 ${dp.name} plays Just Say No!`); announce(g, { kind: "justsayno", actor: g.inter.decider, impact: "Blocked!", big: true }); }
     } else {
       g.pend.jsn.done = true;
     }

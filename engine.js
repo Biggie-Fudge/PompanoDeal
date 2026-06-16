@@ -96,6 +96,20 @@ export function log(g, msg) {
   g.log.unshift(msg);
   if (g.log.length > 60) g.log.pop();
 }
+
+// Structured announcement for the on-screen action banner.
+// kind: the action key (e.g. "dealbreaker"), or "rent"/"debt"/"birthday".
+export function announce(g, { kind, actor, target, impact, big }) {
+  g.announceSeq = (g.announceSeq || 0) + 1;
+  g.announce = {
+    seq: g.announceSeq,
+    kind,
+    actor: actor != null ? g.players[actor]?.name : null,
+    target: target != null ? g.players[target]?.name : null,
+    impact: impact || "",
+    big: !!big,
+  };
+}
 export function draw(g, idx, n) {
   const p = g.players[idx];
   for (let i = 0; i < n; i++) {
@@ -172,6 +186,7 @@ export function step(g) {
           g.discard.push(j);
           ef.jsn.cancels++;
           log(g, `🚫 ${dp.name} plays Just Say No!`);
+          announce(g, { kind: "justsayno", actor: dIdx, impact: "Blocked!", big: true });
         } else ef.jsn.done = true;
         continue;
       }
@@ -327,6 +342,7 @@ export function botStep(g) {
     if (best) {
       removeHand(p, c.id); g.discard.push(c); g.plays--;
       log(g, `${p.name} plays Deal Breaker on ${g.players[best.o].name}!`);
+      announce(g, { kind: "dealbreaker", actor: i, target: best.o, impact: `Steals the ${SETS[best.col].label} set!`, big: true });
       g.pend = { type: "break", src: i, queue: [best.o], color: best.col };
       step(g); return true;
     }
@@ -347,6 +363,7 @@ export function botStep(g) {
     if (rc.colors === "all") queue = [others.sort((a, b) => bankTotal(g.players[b]) - bankTotal(g.players[a]))[0]];
     else queue = [...others];
     log(g, `${p.name} charges $${amt}M rent on ${SETS[col].label}${plays === 2 ? " (doubled!)" : ""}.`);
+    announce(g, { kind: "rent", actor: i, impact: `$${amt}M rent on ${SETS[col].label}${plays === 2 ? " (DOUBLED!)" : ""}` });
     g.pend = { type: "rent", src: i, amount: amt, queue };
     step(g); return true;
   }
@@ -368,6 +385,7 @@ export function botStep(g) {
     if (best && best.score >= 2) {
       removeHand(p, c.id); g.discard.push(c); g.plays--;
       log(g, `${p.name} plays Sly Deal on ${g.players[best.o].name}.`);
+      announce(g, { kind: "slydeal", actor: i, target: best.o, impact: "Swipes a property!" });
       g.pend = { type: "sly", src: i, queue: [best.o], fromColor: best.col, cardId: best.card.id };
       step(g); return true;
     }
@@ -379,6 +397,7 @@ export function botStep(g) {
     if (bankTotal(g.players[richest]) >= 3) {
       removeHand(p, c.id); g.discard.push(c); g.plays--;
       log(g, `${p.name} sends Debt Collector after ${g.players[richest].name}.`);
+      announce(g, { kind: "debtcollector", actor: i, target: richest, impact: "$5M please!" });
       g.pend = { type: "debt", src: i, amount: 5, queue: [richest] };
       step(g); return true;
     }
@@ -388,6 +407,7 @@ export function botStep(g) {
   if (c && others.filter((o) => bankTotal(g.players[o]) > 0).length >= 2) {
     removeHand(p, c.id); g.discard.push(c); g.plays--;
     log(g, `🎂 ${p.name} declares it's their birthday!`);
+    announce(g, { kind: "birthday", actor: i, impact: "Everyone pays $2M!" });
     g.pend = { type: "birthday", src: i, amount: 2, queue: [...others] };
     step(g); return true;
   }
@@ -448,6 +468,7 @@ export function viewFor(g, playerIdx) {
     deckCount: g.deck.length,
     discardCount: g.discard.length,
     log: g.log.slice(0, 14),
+    announce: g.announce || null,
     winner: g.winner,
     inter: g.inter,
     pend: g.pend ? { type: g.pend.type, src: g.pend.src, amount: g.pend.amount || 0, target: g.pend.queue?.[0] } : null,
