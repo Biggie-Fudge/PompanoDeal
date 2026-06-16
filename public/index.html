@@ -1,0 +1,475 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="robots" content="noindex, nofollow" />
+<title>Pompano Deal — Online</title>
+<script src="/socket.io/socket.io.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&family=Luckiest+Guy&display=swap" rel="stylesheet" />
+<style>
+  :root{
+    --teal:#00A19B; --ink:#0a1c1f; --gold:#ffd84d; --goldd:#c8961a; --coral:#ff5d52;
+    --panel:#0f3339; --pborder:#1f5a60; --face:#fffdf2; --outline:#232a31;
+    --font:'Fredoka','Trebuchet MS',system-ui,sans-serif; --disp:'Luckiest Guy',cursive;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;background:radial-gradient(1100px 650px at 50% -10%, #2c948c, #0c2b2f);min-height:100vh;font-family:var(--font);color:#e8f0ef;-webkit-tap-highlight-color:transparent}
+  .wrap{max-width:1000px;margin:0 auto;padding:16px;padding-top:max(16px,env(safe-area-inset-top));padding-bottom:max(16px,env(safe-area-inset-bottom))}
+  .disp{font-family:var(--disp);letter-spacing:.5px}
+  .tbtn{border:2.5px solid rgba(7,20,22,.55);box-shadow:0 3px 0 rgba(7,20,22,.45);border-radius:14px;cursor:pointer;font-family:var(--font);font-weight:700;padding:11px 18px;font-size:15px;color:#fff;transition:transform .08s}
+  .tbtn:active{transform:scale(.96);box-shadow:0 1px 0 rgba(7,20,22,.45)}
+  .tbtn:disabled{opacity:.45;cursor:not-allowed;box-shadow:none}
+  .teal{background:var(--teal)} .coral{background:var(--coral)} .slate{background:#1c474d}
+  input{font-family:var(--font);font-weight:600;font-size:15px;color:#fff;background:#0c282d;border:2.5px solid var(--pborder);border-radius:14px;padding:11px 14px;outline:none;width:100%}
+  .panel{background:var(--panel);border:3px solid #2a6a70;border-radius:22px;box-shadow:0 6px 0 rgba(0,0,0,.32);padding:20px}
+  .kc{display:inline-flex;align-items:center;justify-content:center;width:40px;height:40px;border-radius:11px;font-family:var(--disp);font-size:21px;border:3px solid var(--outline);box-shadow:0 4px 0 rgba(0,0,0,.4);animation:bob 1.8s ease-in-out infinite}
+  @keyframes bob{0%,100%{transform:translateY(0)}50%{transform:translateY(-6px)}}
+  .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+  .card{position:relative;background:var(--face);color:#26303a;border:3px solid var(--outline);border-radius:14px;box-shadow:3px 4px 0 rgba(10,20,24,.5);flex-shrink:0;overflow:visible}
+  .coin{position:absolute;bottom:-5px;right:-5px;display:flex;align-items:center;justify-content:center;border-radius:50%;background:radial-gradient(circle at 35% 30%,#ffe98f,var(--gold));border:2.5px solid var(--goldd);color:#7a4d00;box-shadow:0 2px 0 rgba(0,0,0,.35);font-weight:700}
+  .chip{padding:3px 9px;border-radius:999px;font-weight:700;color:#fff;font-size:10px;border:2px solid rgba(0,0,0,.4);box-shadow:0 2px 0 rgba(0,0,0,.3);text-shadow:0 1px 0 rgba(0,0,0,.3)}
+  .overlay{position:fixed;inset:0;z-index:50;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(5,15,17,.82)}
+  .modal{background:#10373e;border:3px solid #2a6a70;border-radius:24px;box-shadow:0 8px 0 rgba(0,0,0,.35);max-width:760px;width:100%;max-height:88vh;overflow-y:auto;padding:20px}
+  .muted{color:#8fc7c1;font-weight:600} .gold{color:var(--gold)} .small{font-size:12px}
+  .log{background:#0c282d;border:2.5px solid #173f44;border-radius:16px;padding:10px 12px;font-size:12px;color:#9fd4cd;max-height:96px;overflow-y:auto;font-weight:500}
+  .hand{display:flex;gap:10px;overflow-x:auto;padding:6px 2px 8px}
+  .toast{position:fixed;left:50%;top:18px;transform:translateX(-50%);background:#10373e;border:2.5px solid var(--coral);color:#fff;padding:10px 16px;border-radius:14px;font-weight:600;z-index:80;box-shadow:0 4px 0 rgba(0,0,0,.35)}
+  a.link{color:var(--teal);font-weight:700}
+</style>
+</head>
+<body>
+<div id="app" class="wrap"></div>
+<script>
+/* ============ shared meta (mirror of engine display data) ============ */
+const SETS = {
+  brown:{label:"Brown",size:2,rent:[1,2],hex:"#b07030"},
+  lightblue:{label:"Light Blue",size:3,rent:[1,2,3],hex:"#4fc6f0"},
+  pink:{label:"Pink",size:3,rent:[1,2,4],hex:"#f566b4"},
+  orange:{label:"Orange",size:3,rent:[1,3,5],hex:"#ff8c2e"},
+  red:{label:"Red",size:3,rent:[2,3,6],hex:"#f04438"},
+  yellow:{label:"Yellow",size:3,rent:[2,4,6],hex:"#ffd02e"},
+  green:{label:"Green",size:3,rent:[2,4,7],hex:"#3fbf5a"},
+  darkblue:{label:"Dark Blue",size:2,rent:[3,8],hex:"#3a63d8"},
+  transit:{label:"Railroad",size:4,rent:[1,2,3,4],hex:"#5d7490"},
+  utility:{label:"Utility",size:2,rent:[1,2],hex:"#9cab3c"},
+};
+const ORDER=["brown","lightblue","pink","orange","red","yellow","green","darkblue","transit","utility"];
+const ACT={dealbreaker:{name:"Deal Breaker",v:5},justsayno:{name:"Just Say No",v:4},slydeal:{name:"Sly Deal",v:3},forceddeal:{name:"Forced Deal",v:3},debtcollector:{name:"Debt Collector",v:3},birthday:{name:"It's My Birthday",v:2},passgo:{name:"Pass Go",v:1},house:{name:"House",v:3},hotel:{name:"Hotel",v:4},doublerent:{name:"Double The Rent",v:1}};
+const EMOJI={dealbreaker:"💥",justsayno:"🚫",slydeal:"🕶️",forceddeal:"🔁",debtcollector:"💰",birthday:"🎂",passgo:"🎲",house:"🏠",hotel:"🏨",doublerent:"✖️2"};
+
+const propsIn=(p,c)=>(p.props[c]||[]).filter(x=>x.kind==="prop"||x.kind==="wild");
+const bldsIn=(p,c)=>(p.props[c]||[]).filter(x=>x.kind==="action");
+const isFull=(p,c)=>propsIn(p,c).length>=SETS[c].size;
+const fullColors=p=>ORDER.filter(c=>isFull(p,c));
+const bankTotal=p=>(p.bank||[]).reduce((s,c)=>s+c.value,0);
+function rentFor(p,c){const n=Math.min(propsIn(p,c).length,SETS[c].size);if(!n)return 0;let r=SETS[c].rent[n-1];bldsIn(p,c).forEach(b=>r+=b.action==="house"?3:4);return r;}
+function cardLabel(c){if(!c)return"card";if(c.kind==="money")return"$"+c.value+"M";if(c.kind==="prop")return c.name;if(c.kind==="wild")return c.colors==="all"?"Multi Wild":"Wild";if(c.kind==="rent")return c.colors==="all"?"Wild Rent":"Rent";return ACT[c.action].name;}
+
+/* ============ socket + app state ============ */
+const socket = io();
+let me = { name: localStorage.getItem("pd_name") || "" };
+let screen = "home";           // home | lobby | game
+let lobby = null;              // room public state
+let G = null;                  // latest game view
+let myCode = null;
+let pickerState = null;        // local UI flow for multi-step actions
+const el = document.getElementById("app");
+
+function toast(msg){ const t=document.createElement("div");t.className="toast";t.textContent=msg;document.body.appendChild(t);setTimeout(()=>t.remove(),2600); }
+function ack(res){ if(res&&res.ok===false&&res.error) toast(res.error); }
+
+/* ============ URL ?room=CODE deep-link support ============ */
+const urlCode = new URLSearchParams(location.search).get("room");
+
+socket.on("connect", () => { if(urlCode && screen==="home"){ /* prefill below */ } });
+socket.on("lobby", (l)=>{ lobby=l; myCode=l.code; if(screen!=="game") screen="lobby"; render(); });
+socket.on("started", ()=>{ screen="game"; render(); });
+socket.on("state", (v)=>{ G=v; screen="game"; render(); });
+socket.on("kicked", ()=>{ toast("You were removed from the room."); reset(); });
+socket.on("disconnect", ()=>{ toast("Disconnected. Reconnecting…"); });
+
+function reset(){ screen="home"; lobby=null; G=null; myCode=null; pickerState=null; history.replaceState({},"", location.pathname); render(); }
+
+/* ============ actions ============ */
+function createRoom(){ if(!me.name) return toast("Enter your name first."); localStorage.setItem("pd_name",me.name); socket.emit("createRoom",{name:me.name},(r)=>{ if(r&&r.ok){ myCode=r.code; history.replaceState({},"","?room="+r.code);} else ack(r); }); }
+function joinRoom(code){ if(!me.name) return toast("Enter your name first."); localStorage.setItem("pd_name",me.name); socket.emit("joinRoom",{code,name:me.name},(r)=>{ if(r&&r.ok){ myCode=r.code; history.replaceState({},"","?room="+r.code);} else ack(r); }); }
+const addBot=()=>socket.emit("addBot",{},ack);
+const removeSeat=i=>socket.emit("removeSeat",{index:i},ack);
+const startGame=()=>socket.emit("startGame",{},ack);
+const endTurn=()=>socket.emit("endTurn",{},ack);
+
+/* ============ rendering ============ */
+function render(){
+  if(screen==="home") return renderHome();
+  if(screen==="lobby") return renderLobby();
+  if(screen==="game") return renderGame();
+}
+
+/* ---- HOME ---- */
+function renderHome(){
+  const prefill = urlCode ? urlCode.toUpperCase() : "";
+  el.innerHTML = `
+   <div style="max-width:520px;margin:6vh auto 0">
+    <div style="text-align:center;margin-bottom:14px">
+      ${"POMPANO".split("").map((k,i)=>`<span class="kc" style="background:var(--face);color:var(--ink);animation-delay:${i*0.08}s">${k}</span>`).join(" ")}
+      <div style="height:8px"></div>
+      ${"DEAL".split("").map((k,i)=>`<span class="kc" style="background:var(--teal);color:#fff;animation-delay:${(i+7)*0.08}s">${k}</span>`).join(" ")}
+    </div>
+    <p style="text-align:center" class="muted">Play live with friends anywhere · first to 3 sets wins</p>
+    <div class="panel">
+      <label class="muted small">YOUR NAME</label>
+      <input id="nm" maxlength="16" placeholder="e.g. René" value="${me.name.replace(/"/g,'&quot;')}" style="margin:6px 0 16px" />
+      <button class="tbtn coral" style="width:100%;font-family:var(--disp);font-size:19px" onclick="window._create()">CREATE A GAME</button>
+      <div style="display:flex;align-items:center;gap:10px;margin:16px 0"><div style="flex:1;height:2px;background:#1f5a60"></div><span class="muted small">OR JOIN</span><div style="flex:1;height:2px;background:#1f5a60"></div></div>
+      <div class="row" style="gap:8px">
+        <input id="jc" maxlength="4" placeholder="CODE" value="${prefill}" style="flex:1;text-transform:uppercase;letter-spacing:3px;font-weight:700;text-align:center" />
+        <button class="tbtn teal" onclick="window._join()">Join</button>
+      </div>
+    </div>
+   </div>`;
+  document.getElementById("nm").oninput = e=>me.name=e.target.value.trim();
+  window._create=()=>{me.name=document.getElementById("nm").value.trim();createRoom();};
+  window._join=()=>{me.name=document.getElementById("nm").value.trim();const c=document.getElementById("jc").value.trim().toUpperCase();if(c.length<4)return toast("Enter the 4-letter code.");joinRoom(c);};
+  if(prefill) document.getElementById("jc").focus();
+}
+
+/* ---- LOBBY ---- */
+function renderLobby(){
+  if(!lobby) return;
+  const isHost = lobby.hostSid === socket.id;
+  const shareUrl = location.origin + "/?room=" + lobby.code;
+  const humanCount = lobby.seats.filter(s=>!s.isBot).length;
+  el.innerHTML = `
+   <div style="max-width:560px;margin:5vh auto 0">
+    <div style="text-align:center;margin-bottom:8px"><span class="disp" style="font-size:26px">Game Lobby</span></div>
+    <div class="panel" style="text-align:center;margin-bottom:14px">
+      <div class="muted small">ROOM CODE</div>
+      <div class="disp" style="font-size:52px;letter-spacing:8px;color:var(--gold);margin:2px 0 8px">${lobby.code}</div>
+      <button class="tbtn slate" onclick="window._copy('${lobby.code}')">📋 Copy code</button>
+      <button class="tbtn teal" onclick="window._copy('${shareUrl}')">🔗 Copy invite link</button>
+      <div class="muted small" style="margin-top:10px;word-break:break-all">${shareUrl}</div>
+    </div>
+    <div class="panel">
+      <div class="row" style="justify-content:space-between;margin-bottom:10px">
+        <span class="disp" style="font-size:18px">Players (${lobby.seats.length}/5)</span>
+        ${isHost?`<button class="tbtn slate small" ${lobby.seats.length>=5?'disabled':''} onclick="window._addbot()">🤖 Add bot</button>`:''}
+      </div>
+      ${lobby.seats.map((s,i)=>`
+        <div class="row" style="justify-content:space-between;padding:9px 12px;margin-bottom:7px;background:#0c282d;border:2.5px solid #1f5a60;border-radius:14px">
+          <span style="font-weight:700">${s.isBot?"🤖":"🧑"} ${s.name}${s.sid===lobby.hostSid?' <span class="gold small">★ host</span>':''}${(!s.isBot&&!s.connected)?' <span class="muted small">(away)</span>':''}</span>
+          ${isHost && s.sid!==lobby.hostSid ? `<button class="tbtn coral small" style="padding:5px 10px" onclick="window._remove(${i})">remove</button>`:''}
+        </div>`).join("")}
+      ${isHost?`
+        <button class="tbtn coral" style="width:100%;margin-top:10px;font-family:var(--disp);font-size:18px" ${lobby.seats.length<2?'disabled':''} onclick="window._start()">${lobby.seats.length<2?'WAITING FOR PLAYERS…':'START GAME'}</button>
+      `:`<p class="muted" style="text-align:center;margin-top:10px">Waiting for the host to start…</p>`}
+      <button class="tbtn slate small" style="width:100%;margin-top:8px" onclick="window._leave()">Leave room</button>
+    </div>
+   </div>`;
+  window._copy=(txt)=>{navigator.clipboard?.writeText(txt).then(()=>toast("Copied!"),()=>toast(txt));};
+  window._addbot=addBot; window._remove=removeSeat; window._start=startGame;
+  window._leave=()=>{socket.emit("leaveRoom");reset();};
+}
+
+/* ---- GAME ---- */
+function coin(v,small){return `<div class="coin" style="width:${small?26:32}px;height:${small?26:32}px;font-size:${small?9:11}px">${v>0?"$"+v+"M":"—"}</div>`;}
+function cardHTML(c,opts={}){
+  const small=opts.small, w=small?66:88,h=small?94:124, sel=opts.selected;
+  const asColor=opts.asColor;
+  let inner="";
+  if(c.kind==="money"){
+    inner=`<div style="display:flex;flex-direction:column;align-items:center;justify-content:center;height:100%;background:#f2fbef;border-radius:11px">
+      <div style="width:${w*0.6}px;height:${w*0.6}px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:700;background:radial-gradient(circle at 35% 30%,#ffe98f,var(--gold));border:4px solid var(--goldd);color:#7a4d00;font-size:${small?14:18}px;box-shadow:0 3px 0 rgba(0,0,0,.2)">$${c.value}M</div>
+      <div style="margin-top:4px;font-weight:700;letter-spacing:2px;font-size:${small?8:9}px;color:#8aa08e">MONEY</div></div>`;
+  } else if(c.kind==="prop"){
+    const s=SETS[c.color];
+    inner=`<div style="display:flex;flex-direction:column;height:100%">
+      <div style="padding:4px;color:#fff;font-weight:700;line-height:1.05;text-align:center;background:${s.hex};border-radius:11px 11px 0 0;font-size:${small?8:9.5}px;border-bottom:3px solid var(--outline);text-shadow:0 1px 0 rgba(0,0,0,.35)">${c.name}</div>
+      <div style="flex:1;padding:4px 6px;font-size:${small?8:9}px;color:#5e6c78;font-weight:600">${s.rent.map((r,idx)=>`<div style="display:flex;justify-content:space-between;${idx<s.rent.length-1?'border-bottom:1px dashed #d8d2bd':''}"><span>${idx+1}🂠</span><span>$${r}M</span></div>`).join("")}</div>
+      ${coin(c.value,small)}</div>`;
+  } else if(c.kind==="wild"){
+    const cols=c.colors==="all"?null:c.colors;
+    inner=`<div style="display:flex;flex-direction:column;height:100%">
+      ${cols?`<div style="display:flex;border-radius:11px 11px 0 0;overflow:hidden;border-bottom:3px solid var(--outline)">${cols.map(cc=>`<div style="flex:1;color:#fff;text-align:center;font-weight:700;padding:4px 0;background:${SETS[cc].hex};font-size:${small?7:8}px;opacity:${asColor&&asColor!==cc?.35:1};text-shadow:0 1px 0 rgba(0,0,0,.35)">${SETS[cc].label}</div>`).join("")}</div>`
+        :`<div style="color:#fff;text-align:center;font-weight:700;padding:4px 0;border-radius:11px 11px 0 0;border-bottom:3px solid var(--outline);background:linear-gradient(90deg,#f04438,#ff8c2e,#ffd02e,#3fbf5a,#3a63d8,#f566b4);font-size:${small?7:8}px;text-shadow:0 1px 0 rgba(0,0,0,.35)">ANY COLOR</div>`}
+      <div style="flex:1;display:flex;align-items:center;justify-content:center;font-family:var(--disp);font-size:${small?13:16}px;color:#9aa6a0">WILD</div>
+      ${coin(c.value,small)}</div>`;
+  } else if(c.kind==="rent"){
+    const pill=cc=>cc==="all"?"linear-gradient(90deg,#f04438,#ff8c2e,#ffd02e,#3fbf5a,#3a63d8,#f566b4)":SETS[cc].hex;
+    inner=`<div style="display:flex;flex-direction:column;height:100%">
+      <div style="padding:6px 6px 0">${c.colors==="all"?`<div style="height:${small?8:10}px;border-radius:99px;background:${pill('all')};border:2px solid rgba(0,0,0,.4)"></div>`:`<div style="height:${small?8:10}px;border-radius:99px;background:${pill(c.colors[0])};border:2px solid rgba(0,0,0,.4)"></div><div style="height:${small?8:10}px;margin-top:4px;border-radius:99px;background:${pill(c.colors[1])};border:2px solid rgba(0,0,0,.4)"></div>`}</div>
+      <div style="flex:1;display:flex;align-items:center;justify-content:center;font-family:var(--disp);color:var(--coral);font-size:${small?15:19}px;text-shadow:1px 2px 0 rgba(0,0,0,.18)">RENT!</div>
+      ${coin(c.value,small)}</div>`;
+  } else {
+    inner=`<div style="display:flex;flex-direction:column;height:100%">
+      <div style="color:#fff;text-align:center;font-family:var(--disp);padding:2px 0;background:var(--coral);border-radius:11px 11px 0 0;font-size:${small?9:11}px;border-bottom:3px solid var(--outline);text-shadow:0 1px 0 rgba(0,0,0,.3)">ACTION!</div>
+      <div style="text-align:center;font-size:${small?18:26}px;line-height:1.4">${EMOJI[c.action]}</div>
+      <div style="flex:1;display:flex;align-items:flex-start;justify-content:center;text-align:center;font-weight:700;padding:0 4px;line-height:1.05;font-size:${small?8.5:10.5}px;color:#37424d">${ACT[c.action].name}</div>
+      ${coin(c.value,small)}</div>`;
+  }
+  const shadow=sel?`0 0 0 4px var(--teal),3px 4px 0 rgba(10,20,24,.5)`:`3px 4px 0 rgba(10,20,24,.5)`;
+  return `<div class="card" data-id="${c.id}" style="width:${w}px;height:${h}px;box-shadow:${shadow};${opts.click?'cursor:pointer':''}">${inner}</div>`;
+}
+function setChips(p){
+  return ORDER.filter(c=>(p.props[c]||[]).length>0).map(c=>{
+    const n=propsIn(p,c).length,full=isFull(p,c),blds=bldsIn(p,c);
+    return `<span class="chip" style="background:${SETS[c].hex};${full?'outline:2.5px solid var(--gold)':''}">${SETS[c].label} ${n}/${SETS[c].size}${full?" ★":""}${blds.map(b=>b.action==="house"?" 🏠":" 🏨").join("")}</span>`;
+  }).join(" ");
+}
+
+function renderGame(){
+  if(!G){ el.innerHTML=`<div style="text-align:center;margin-top:20vh" class="muted">Dealing…</div>`; return; }
+  const meIdx=G.you, my=G.players[meIdx], myTurn=G.cur===meIdx && !G.inter && G.winner==null;
+  const cur=G.players[G.cur];
+  const others=G.players.map((p,i)=>({p,i})).filter(o=>o.i!==meIdx);
+
+  el.innerHTML = `
+    <div class="row" style="justify-content:space-between;margin-bottom:10px">
+      <div class="row" style="gap:6px">
+        <span class="kc" style="width:30px;height:30px;font-size:15px;background:var(--face);color:var(--ink);animation:none">P</span>
+        <span class="kc" style="width:30px;height:30px;font-size:15px;background:var(--teal);color:#fff;animation:none">D</span>
+        <span class="muted small" style="margin-left:6px">Deck ${G.deckCount} · Discard ${G.discardCount}</span>
+      </div>
+      <div class="row" style="gap:10px">
+        <span style="font-weight:700">${cur.name}${G.cur===meIdx?" (you)":""}'s turn</span>
+        <span class="row" style="gap:4px">${[0,1,2].map(n=>`<span style="width:13px;height:13px;border-radius:50%;background:${n<G.plays?'radial-gradient(circle at 35% 30%,#ffe98f,var(--gold))':'#1c474d'};border:2px solid ${n<G.plays?'var(--goldd)':'#143337'}"></span>`).join("")}</span>
+      </div>
+    </div>
+
+    <div style="display:grid;gap:8px;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));margin-bottom:10px">
+      ${others.map(({p,i})=>`
+        <div style="background:var(--panel);border:2.5px solid var(--pborder);border-radius:18px;box-shadow:0 4px 0 rgba(0,0,0,.3);padding:12px;${i===G.cur?'outline:2.5px solid var(--gold)':''}">
+          <div class="row" style="justify-content:space-between"><span style="font-weight:700">${p.isBot?"🤖":"🧑"} ${p.name}${(!p.isBot&&!p.connected)?' <span class="muted small">(away)</span>':''}</span><span class="gold small" style="font-weight:700">$${bankTotal(p)}M</span></div>
+          <div class="muted small" style="margin:3px 0 6px">${p.handCount} in hand · ${fullColors(p).length}/3 sets</div>
+          <div class="row" style="gap:5px">${setChips(p)||'<span class="muted small">no sets yet</span>'}</div>
+        </div>`).join("")}
+    </div>
+
+    <div class="log" style="margin-bottom:10px">${G.log.map((m,i)=>`<div style="opacity:${i===0?1:.6}">${m}</div>`).join("")}</div>
+
+    <div class="panel" style="border:3px solid rgba(0,161,155,.55)">
+      <div class="row" style="justify-content:space-between;margin-bottom:8px">
+        <span style="font-weight:700">🧑 ${my.name} <span class="gold small">bank $${bankTotal(my)}M</span></span>
+        ${G.cur===meIdx?`<button class="tbtn ${G.plays===0?'coral':'slate'}" ${myTurn?'':'disabled'} onclick="window._end()">End turn${my.handCount>7?` (discard ${my.handCount-7})`:''}</button>`:''}
+      </div>
+      <div class="row" style="gap:12px;margin-bottom:10px;align-items:flex-start">
+        ${ORDER.filter(c=>(my.props[c]||[]).length>0).map(c=>`
+          <div>
+            <div class="chip" style="background:${SETS[c].hex};display:inline-block;margin-bottom:6px">${SETS[c].label} ${propsIn(my,c).length}/${SETS[c].size}${isFull(my,c)?" ★":""}</div>
+            <div class="row" style="gap:6px">${(my.props[c]||[]).map(card=>cardHTML(card,{small:true,asColor:card.kind==="wild"?c:null,click:myTurn&&card.kind==="wild"})).join("")}</div>
+          </div>`).join("") || '<span class="muted small">No properties yet.</span>'}
+      </div>
+      ${(my.bank&&my.bank.length)?`<div class="row" style="gap:6px;margin-bottom:10px;align-items:center"><span class="gold small" style="font-weight:700">BANK</span>${my.bank.map(c=>`<span style="padding:2px 9px;border-radius:99px;font-weight:700;font-size:11px;background:radial-gradient(circle at 35% 30%,#ffe98f,var(--gold));color:#7a4d00;border:2px solid var(--goldd)">$${c.value}M</span>`).join("")}</div>`:''}
+      <div class="muted small" style="font-weight:700;margin-bottom:4px">YOUR HAND (${(my.hand||[]).length})${myTurn&&G.plays>0?' — tap a card to play':''}</div>
+      <div class="hand">${(my.hand||[]).map(c=>cardHTML(c,{click:myTurn&&G.plays>0,asColor:c.kind==="wild"?c.color:null})).join("")}</div>
+      ${(!myTurn&&G.winner==null&&!G.inter)?`<p class="muted small" style="margin-top:6px">Waiting for ${cur.name}…</p>`:''}
+    </div>
+  `;
+  window._end=endTurn;
+
+  // wire hand clicks
+  if(myTurn && G.plays>0){
+    el.querySelectorAll(".hand .card").forEach(node=>{
+      node.onclick=()=>openCard((my.hand||[]).find(c=>c.id==node.dataset.id));
+    });
+  }
+  // wire wild reassignment on table
+  if(myTurn){
+    ORDER.forEach(col=>{
+      el.querySelectorAll(`.card`).forEach(()=>{});
+    });
+    // attach to table wilds
+    Object.keys(my.props).forEach(col=>{
+      (my.props[col]||[]).forEach(card=>{
+        if(card.kind==="wild"){
+          const node=[...el.querySelectorAll('.card')].find(n=>n.dataset.id==card.id && n.closest('.hand')===null);
+          if(node) node.onclick=()=>chooseWildMove(card,col);
+        }
+      });
+    });
+  }
+
+  renderInter();
+  renderPicker();
+}
+
+/* ---- interaction overlays from server (jsn / pay / discard / gameover) ---- */
+function renderInter(){
+  document.querySelectorAll(".overlay.inter").forEach(n=>n.remove());
+  if(!G) return;
+  const meIdx=G.you;
+  if(G.winner!=null){
+    const w=G.players[G.winner];
+    showOverlay("inter",`<div style="text-align:center;padding:8px">
+      <div style="font-size:54px">🏆</div>
+      <div class="disp" style="font-size:30px;margin:6px 0">${w.name} WINS!</div>
+      <div class="row" style="justify-content:center;margin:8px 0">${setChips(w)}</div>
+      <button class="tbtn coral disp" style="font-size:18px" onclick="window._home()">BACK TO LOBBY</button>
+    </div>`);
+    window._home=()=>{socket.emit("leaveRoom");reset();};
+    return;
+  }
+  const it=G.inter; if(!it) return;
+  if(it.kind==="jsn" && it.decider===meIdx){
+    const summary = G.pend ? summarize(G.pend) : "An action targets you.";
+    showOverlay("inter",`<div class="muted small" style="text-transform:uppercase;letter-spacing:2px;margin-bottom:8px">Your decision</div>
+      <div class="disp" style="font-size:22px;margin-bottom:8px">Just Say No?</div>
+      <p style="margin-bottom:14px">${summary}</p>
+      <div class="row"><button class="tbtn coral" style="flex:1" onclick="window._jsn(true)">🚫 Play Just Say No</button><button class="tbtn slate" style="flex:1" onclick="window._jsn(false)">Let it happen</button></div>`);
+    window._jsn=(p)=>socket.emit("respondJSN",{play:p},ack);
+  } else if(it.kind==="pay" && it.payerIdx===meIdx){
+    payOverlay(it);
+  } else if(it.kind==="discard" && G.cur===meIdx){
+    discardOverlay(it);
+  } else {
+    // spectating someone else's prompt
+    const who=G.players[it.decider!=null?it.decider:(it.payerIdx!=null?it.payerIdx:G.cur)];
+    showOverlay("inter",`<div style="text-align:center;padding:10px"><div class="disp" style="font-size:18px">Waiting…</div><p class="muted" style="margin-top:6px">${who?who.name:"A player"} is responding.</p></div>`);
+  }
+}
+function summarize(pend){
+  const a=G.players[pend.src].name;
+  switch(pend.type){
+    case "rent":return `${a} is charging you $${pend.amount}M rent.`;
+    case "debt":return `${a} played Debt Collector: you owe $${pend.amount}M.`;
+    case "birthday":return `${a}'s birthday: you owe $${pend.amount}M.`;
+    case "sly":return `${a} is using Sly Deal on you.`;
+    case "forced":return `${a} is forcing a trade with you.`;
+    case "break":return `${a} is using Deal Breaker on your set!`;
+    default:return `${a} played an action against you.`;
+  }
+}
+function payOverlay(it){
+  const my=G.players[G.you];
+  const assets=[];
+  (my.bank||[]).forEach(c=>assets.push({card:c,loc:"bank"}));
+  ORDER.forEach(col=>(my.props[col]||[]).forEach(c=>{ if(!(c.kind==="wild"&&c.colors==="all")) assets.push({card:c,loc:col}); }));
+  if(!pickerState||pickerState.kind!=="pay") pickerState={kind:"pay",sel:[]};
+  const sel=pickerState.sel;
+  const total=assets.filter(a=>sel.includes(a.card.id)).reduce((s,a)=>s+a.card.value,0);
+  const ok=total>=it.amount || sel.length===assets.length;
+  showOverlay("inter",`
+    <div class="muted small" style="text-transform:uppercase;letter-spacing:2px">Payment due</div>
+    <div class="disp" style="font-size:22px;margin:2px 0 4px">Pay ${G.players[G.pend.src].name} $${it.amount}M</div>
+    <p class="muted small" style="margin-bottom:10px">No change is given. If you can't cover it, hand over everything.</p>
+    <div class="row" style="gap:10px;max-height:260px;overflow-y:auto;padding-top:4px">
+      ${assets.map(a=>cardHTML(a.card,{small:true,selected:sel.includes(a.card.id),asColor:a.loc!=="bank"&&a.card.kind==="wild"?a.loc:null,click:true})).join("") || '<span class="muted">Nothing to pay with.</span>'}
+    </div>
+    <div class="row" style="margin-top:12px;gap:12px">
+      <span style="font-weight:700;color:${total>=it.amount?'#8aef9f':'var(--gold)'}">Selected: $${total}M</span>
+      <button class="tbtn" style="flex:1;background:${ok?'#2e9e5b':'#15333a'}" ${ok?'':'disabled'} onclick="window._pay()">${assets.length===0?'Continue':'Pay'}</button>
+    </div>`);
+  // wire selection
+  setTimeout(()=>{ document.querySelectorAll(".overlay.inter .card").forEach(node=>{ node.onclick=()=>{ const id=+node.dataset.id; const i=sel.indexOf(id); if(i>=0)sel.splice(i,1); else sel.push(id); renderInter(); }; }); },0);
+  window._pay=()=>{ socket.emit("payDebt",{cardIds:sel},(r)=>{ if(r&&r.ok){pickerState=null;} else ack(r); }); };
+}
+function discardOverlay(it){
+  const my=G.players[G.you];
+  if(!pickerState||pickerState.kind!=="discard") pickerState={kind:"discard",sel:[]};
+  const sel=pickerState.sel;
+  showOverlay("inter",`
+    <div class="disp" style="font-size:22px;margin-bottom:2px">Discard ${it.need}</div>
+    <p class="muted small" style="margin-bottom:10px">Hand limit is 7 at end of turn.</p>
+    <div class="row" style="gap:10px;padding-top:4px">${(my.hand||[]).map(c=>cardHTML(c,{small:true,selected:sel.includes(c.id),click:true})).join("")}</div>
+    <button class="tbtn" style="width:100%;margin-top:12px;background:${sel.length===it.need?'var(--teal)':'#15333a'}" ${sel.length===it.need?'':'disabled'} onclick="window._disc()">Discard ${sel.length}/${it.need}</button>`);
+  setTimeout(()=>{ document.querySelectorAll(".overlay.inter .card").forEach(node=>{ node.onclick=()=>{ const id=+node.dataset.id; const i=sel.indexOf(id); if(i>=0)sel.splice(i,1); else if(sel.length<it.need)sel.push(id); renderInter(); }; }); },0);
+  window._disc=()=>socket.emit("discardDown",{cardIds:sel},(r)=>{ if(r&&r.ok)pickerState=null; else ack(r); });
+}
+
+/* ---- local action pickers (build payloads, emit to server) ---- */
+function openCard(c){
+  if(!c) return;
+  if(c.kind==="money"){ socket.emit("playCard",{cardId:c.id},ack); return; }
+  if(c.kind==="prop"){ socket.emit("playCard",{cardId:c.id},ack); return; }
+  if(c.kind==="wild"){ pickerState={kind:"wildPlay",card:c,options:c.colors==="all"?ORDER:c.colors}; renderPicker(); return; }
+  if(c.kind==="rent"){
+    const opts=(c.colors==="all"?ORDER:c.colors).filter(col=>propsIn(G.players[G.you],col).length>0);
+    if(!opts.length){ pickerState={kind:"menu",card:c,note:"No properties in those colors.",options:[{label:`Bank as $${c.value}M`,fn:()=>{socket.emit("playCard",{cardId:c.id,as:"bank"},ack);pickerState=null;render();}}]}; renderPicker(); return; }
+    pickerState={kind:"rent",card:c,color:opts[0],target:null,dtr:0}; renderPicker(); return;
+  }
+  // action
+  const a=c.action, my=G.players[G.you], others=G.players.map((p,i)=>i).filter(i=>i!==G.you);
+  const opts=[];
+  if(a==="passgo") opts.push({label:"Play — draw 2",fn:()=>emitAction(c,{})});
+  if(a==="birthday") opts.push({label:"Play — everyone pays $2M",fn:()=>emitAction(c,{})});
+  if(a==="debtcollector") opts.push({label:"Play — pick who pays $5M",fn:()=>{pickerState={kind:"pickPlayer",card:c};renderPicker();}});
+  if(a==="slydeal"){ const any=others.some(o=>ORDER.some(col=>!isFull(G.players[o],col)&&propsIn(G.players[o],col).length>0)); opts.push({label:"Play — steal a property",disabled:!any,fn:()=>{pickerState={kind:"slyPick",card:c};renderPicker();}}); }
+  if(a==="forceddeal"){ const mine=ORDER.some(col=>!isFull(my,col)&&propsIn(my,col).length>0); const theirs=others.some(o=>ORDER.some(col=>!isFull(G.players[o],col)&&propsIn(G.players[o],col).length>0)); opts.push({label:"Play — swap a property",disabled:!(mine&&theirs),fn:()=>{pickerState={kind:"forcedMine",card:c};renderPicker();}}); }
+  if(a==="dealbreaker"){ const any=others.some(o=>fullColors(G.players[o]).length>0); opts.push({label:"Play — steal a full set",disabled:!any,fn:()=>{pickerState={kind:"breakPick",card:c};renderPicker();}}); }
+  if(a==="house"||a==="hotel"){ const elig=fullColors(my).filter(col=>{ if(col==="transit"||col==="utility")return false; const hH=bldsIn(my,col).some(b=>b.action==="house"),hHo=bldsIn(my,col).some(b=>b.action==="hotel"); return a==="house"?!hH:hH&&!hHo;}); opts.push({label:"Play — add to a full set",disabled:!elig.length,fn:()=>{pickerState={kind:"buildPick",card:c,elig};renderPicker();}}); }
+  if(a==="doublerent") opts.push({label:"ℹ️ Pairs with a Rent card",disabled:true,fn:()=>{}});
+  if(a==="justsayno") opts.push({label:"ℹ️ Auto-plays when you're targeted",disabled:true,fn:()=>{}});
+  opts.push({label:`Bank as $${c.value}M`,fn:()=>{socket.emit("playCard",{cardId:c.id,as:"bank"},ack);pickerState=null;render();}});
+  pickerState={kind:"menu",card:c,options:opts}; renderPicker();
+}
+function emitAction(card,payload){ socket.emit("playAction",{cardId:card.id,action:card.action,...payload},ack); pickerState=null; render(); }
+function chooseWildMove(card,fromColor){ pickerState={kind:"wildMove",card,fromColor,options:card.colors==="all"?ORDER:card.colors}; renderPicker(); }
+
+function renderPicker(){
+  document.querySelectorAll(".overlay.picker").forEach(n=>n.remove());
+  const ps=pickerState; if(!ps) return;
+  if(ps.kind==="pay"||ps.kind==="discard") return; // handled by inter
+  const my=G.players[G.you], others=G.players.map((p,i)=>({p,i})).filter(o=>o.i!==G.you);
+  const close=`<button class="tbtn slate" style="margin-top:12px" onclick="window._cancel()">Cancel</button>`;
+  window._cancel=()=>{pickerState=null;render();};
+
+  if(ps.kind==="menu"){
+    showOverlay("picker",`<div class="row" style="gap:14px;align-items:flex-start;margin-bottom:10px">${cardHTML(ps.card,{})}<div><div class="disp" style="font-size:20px">${cardLabel(ps.card)}</div>${ps.note?`<p class="small" style="color:var(--coral);margin-top:4px">${ps.note}</p>`:''}</div></div>
+      <div>${ps.options.map((o,i)=>`<button class="tbtn ${o.disabled?'':'teal'}" style="width:100%;text-align:left;margin-bottom:8px;${o.disabled?'background:#15333a;color:#5d8580':''}" ${o.disabled?'disabled':''} data-i="${i}">${o.label}</button>`).join("")}</div>${close}`);
+    document.querySelectorAll(".overlay.picker .tbtn[data-i]").forEach(n=>{ const o=ps.options[+n.dataset.i]; if(!o.disabled) n.onclick=o.fn; });
+  }
+  else if(ps.kind==="wildPlay"||ps.kind==="wildMove"){
+    showOverlay("picker",`<div class="disp" style="font-size:20px;margin-bottom:12px">${ps.kind==="wildMove"?"Move wild to…":"Play wild as…"}</div>
+      <div class="row">${ps.options.map(c=>`<button class="tbtn" style="background:${SETS[c].hex}" data-c="${c}">${SETS[c].label} (${propsIn(my,c).length}/${SETS[c].size})</button>`).join("")}</div>${close}`);
+    document.querySelectorAll(".overlay.picker .tbtn[data-c]").forEach(n=>{ n.onclick=()=>{ const col=n.dataset.c; if(ps.kind==="wildMove") socket.emit("moveWild",{cardId:ps.card.id,fromColor:ps.fromColor,toColor:col},ack); else socket.emit("playCard",{cardId:ps.card.id,as:col},ack); pickerState=null; render(); }; });
+  }
+  else if(ps.kind==="rent"){
+    const card=ps.card, opts=(card.colors==="all"?ORDER:card.colors).filter(c=>propsIn(my,c).length>0);
+    const dtrAvail=(my.hand||[]).filter(x=>x.action==="doublerent").length;
+    const maxDtr=Math.max(0,Math.min(dtrAvail,G.plays-1));
+    const amt=rentFor(my,ps.color)*Math.pow(2,ps.dtr);
+    const needTarget=card.colors==="all";
+    showOverlay("picker",`<div class="disp" style="font-size:20px;margin-bottom:10px">Charge rent</div>
+      <div class="muted small" style="text-transform:uppercase;letter-spacing:2px;margin-bottom:6px">Color</div>
+      <div class="row" style="margin-bottom:14px">${opts.map(c=>`<button class="tbtn" style="background:${SETS[c].hex};${ps.color===c?'outline:3.5px solid var(--gold)':''}" data-col="${c}">${SETS[c].label} · $${rentFor(my,c)}M</button>`).join("")}</div>
+      ${needTarget?`<div class="muted small" style="text-transform:uppercase;letter-spacing:2px;margin-bottom:6px">Who pays?</div><div class="row" style="margin-bottom:14px">${others.map(o=>`<button class="tbtn" style="background:${ps.target===o.i?'var(--teal)':'#1c474d'}" data-t="${o.i}">${o.p.name} · $${bankTotal(o.p)}M</button>`).join("")}</div>`:''}
+      ${maxDtr>0?`<div class="muted small" style="text-transform:uppercase;letter-spacing:2px;margin-bottom:6px">Double the Rent (extra play each)</div><div class="row" style="margin-bottom:14px">${Array.from({length:maxDtr+1},(_,n)=>`<button class="tbtn" style="background:${ps.dtr===n?'var(--teal)':'#1c474d'}" data-d="${n}">${n===0?'None':'×'+Math.pow(2,n)}</button>`).join("")}</div>`:''}
+      <button class="tbtn teal" style="width:100%;${needTarget&&ps.target==null?'opacity:.4':''}" ${needTarget&&ps.target==null?'disabled':''} onclick="window._rent()">Charge $${amt}M${needTarget?'':' to everyone'}</button>${close}`);
+    document.querySelectorAll(".overlay.picker .tbtn[data-col]").forEach(n=>n.onclick=()=>{ps.color=n.dataset.col;renderPicker();});
+    document.querySelectorAll(".overlay.picker .tbtn[data-t]").forEach(n=>n.onclick=()=>{ps.target=+n.dataset.t;renderPicker();});
+    document.querySelectorAll(".overlay.picker .tbtn[data-d]").forEach(n=>n.onclick=()=>{ps.dtr=+n.dataset.d;renderPicker();});
+    window._rent=()=>{ socket.emit("playRent",{cardId:card.id,color:ps.color,target:ps.target,doubles:ps.dtr},ack); pickerState=null; render(); };
+  }
+  else if(ps.kind==="pickPlayer"){
+    showOverlay("picker",`<div class="disp" style="font-size:20px;margin-bottom:12px">Who owes you $5M?</div>${others.map(o=>`<button class="tbtn teal" style="width:100%;text-align:left;margin-bottom:8px" data-t="${o.i}">${o.p.name} · bank $${bankTotal(o.p)}M</button>`).join("")}${close}`);
+    document.querySelectorAll(".overlay.picker .tbtn[data-t]").forEach(n=>n.onclick=()=>emitAction(ps.card,{target:+n.dataset.t}));
+  }
+  else if(ps.kind==="breakPick"){
+    showOverlay("picker",`<div class="disp" style="font-size:20px;margin-bottom:12px">Break which set?</div>${others.flatMap(o=>fullColors(o.p).map(c=>`<button class="tbtn" style="width:100%;text-align:left;margin-bottom:8px;background:${SETS[c].hex}" data-t="${o.i}" data-c="${c}">${o.p.name}'s ${SETS[c].label} set</button>`)).join("")||'<p class="muted">No complete sets to break.</p>'}${close}`);
+    document.querySelectorAll(".overlay.picker .tbtn[data-c]").forEach(n=>n.onclick=()=>emitAction(ps.card,{target:+n.dataset.t,color:n.dataset.c}));
+  }
+  else if(ps.kind==="slyPick"){
+    showOverlay("picker",`<div class="disp" style="font-size:20px;margin-bottom:12px">Steal which property?</div>${others.map(o=>{const groups=ORDER.filter(c=>!isFull(o.p,c)&&propsIn(o.p,c).length>0);if(!groups.length)return"";return `<div style="margin-bottom:10px"><div class="gold small" style="font-weight:700;margin-bottom:4px">${o.p.name}</div><div class="row">${groups.flatMap(c=>propsIn(o.p,c).map(card=>`<span data-t="${o.i}" data-c="${c}" data-id="${card.id}" style="cursor:pointer">${cardHTML(card,{small:true,asColor:card.kind==="wild"?card.color:null,click:true})}</span>`)).join("")}</div></div>`;}).join("")}${close}`);
+    document.querySelectorAll(".overlay.picker [data-id]").forEach(n=>n.onclick=()=>emitAction(ps.card,{target:+n.dataset.t,color:n.dataset.c,targetCardId:+n.dataset.id}));
+  }
+  else if(ps.kind==="forcedMine"){
+    const groups=ORDER.filter(c=>!isFull(my,c)&&propsIn(my,c).length>0);
+    showOverlay("picker",`<div class="disp" style="font-size:20px;margin-bottom:12px">Offer which of yours?</div><div class="row">${groups.flatMap(c=>propsIn(my,c).map(card=>`<span data-c="${c}" data-id="${card.id}" style="cursor:pointer">${cardHTML(card,{small:true,asColor:card.kind==="wild"?card.color:null,click:true})}</span>`)).join("")}</div>${close}`);
+    document.querySelectorAll(".overlay.picker [data-id]").forEach(n=>n.onclick=()=>{ ps.myColor=n.dataset.c; ps.myId=+n.dataset.id; ps.kind="forcedTheirs"; renderPicker(); });
+  }
+  else if(ps.kind==="forcedTheirs"){
+    showOverlay("picker",`<div class="disp" style="font-size:20px;margin-bottom:12px">Take which of theirs?</div>${others.map(o=>{const groups=ORDER.filter(c=>!isFull(o.p,c)&&propsIn(o.p,c).length>0);if(!groups.length)return"";return `<div style="margin-bottom:10px"><div class="gold small" style="font-weight:700;margin-bottom:4px">${o.p.name}</div><div class="row">${groups.flatMap(c=>propsIn(o.p,c).map(card=>`<span data-t="${o.i}" data-c="${c}" data-id="${card.id}" style="cursor:pointer">${cardHTML(card,{small:true,asColor:card.kind==="wild"?card.color:null,click:true})}</span>`)).join("")}</div></div>`;}).join("")}${close}`);
+    document.querySelectorAll(".overlay.picker [data-id]").forEach(n=>n.onclick=()=>emitAction(ps.card,{target:+n.dataset.t,theirColor:n.dataset.c,theirId:+n.dataset.id,myColor:ps.myColor,myId:ps.myId}));
+  }
+  else if(ps.kind==="buildPick"){
+    showOverlay("picker",`<div class="disp" style="font-size:20px;margin-bottom:12px">Add ${ACT[ps.card.action].name} to…</div>${ps.elig.map(c=>`<button class="tbtn" style="width:100%;text-align:left;margin-bottom:8px;background:${SETS[c].hex}" data-c="${c}">${SETS[c].label} · rent → $${rentFor(my,c)+(ps.card.action==="house"?3:4)}M</button>`).join("")}${close}`);
+    document.querySelectorAll(".overlay.picker .tbtn[data-c]").forEach(n=>n.onclick=()=>emitAction(ps.card,{color:n.dataset.c}));
+  }
+}
+
+function showOverlay(cls,html){ const d=document.createElement("div"); d.className="overlay "+cls; d.innerHTML=`<div class="modal">${html}</div>`; document.body.appendChild(d); }
+
+render();
+</script>
+</body>
+</html>
