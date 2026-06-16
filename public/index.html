@@ -25,6 +25,18 @@
   .panel{background:var(--panel);border:3px solid #2a6a70;border-radius:22px;box-shadow:0 6px 0 rgba(0,0,0,.32);padding:20px}
   .kc{display:inline-flex;align-items:center;justify-content:center;width:40px;height:40px;border-radius:11px;font-family:var(--disp);font-size:21px;border:3px solid var(--outline);box-shadow:0 4px 0 rgba(0,0,0,.4);animation:bob 1.8s ease-in-out infinite}
   @keyframes bob{0%,100%{transform:translateY(0)}50%{transform:translateY(-6px)}}
+  @keyframes popIn{0%{transform:scale(.3) rotate(-8deg);opacity:0}60%{transform:scale(1.08) rotate(2deg);opacity:1}100%{transform:scale(1) rotate(0);opacity:1}}
+  @keyframes popOut{0%{transform:scale(1);opacity:1}100%{transform:scale(.7);opacity:0}}
+  @keyframes slamIn{0%{transform:scale(2.4);opacity:0}40%{transform:scale(.85);opacity:1}70%{transform:scale(1.06)}100%{transform:scale(1)}}
+  @keyframes shake{0%,100%{transform:translateX(0)}20%{transform:translateX(-9px) rotate(-1.5deg)}40%{transform:translateX(8px) rotate(1.5deg)}60%{transform:translateX(-6px)}80%{transform:translateX(5px)}}
+  @keyframes flashbg{0%{background:rgba(5,15,17,0)}30%{background:rgba(224,53,42,.55)}100%{background:rgba(5,15,17,.74)}}
+  @keyframes flashbgB{0%{background:rgba(5,15,17,0)}30%{background:rgba(0,161,155,.5)}100%{background:rgba(5,15,17,.74)}}
+  @keyframes confetti{0%{transform:translateY(-20px) rotate(0);opacity:1}100%{transform:translateY(420px) rotate(540deg);opacity:0}}
+  @keyframes mascotPop{0%{transform:translateY(40px) scale(.6);opacity:0}55%{transform:translateY(-6px) scale(1.05);opacity:1}100%{transform:translateY(0) scale(1);opacity:1}}
+  .announce-card{animation:popIn .42s cubic-bezier(.2,1.3,.4,1) both}
+  .announce-big{animation:slamIn .5s cubic-bezier(.2,1.2,.3,1) both}
+  .announce-shake{animation:shake .5s ease 0.45s}
+  .confetti-pc{position:absolute;width:10px;height:14px;border-radius:2px;top:0;animation:confetti 1.4s linear forwards}
   .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
   .card{position:relative;background:var(--face);color:#26303a;border:3px solid var(--outline);border-radius:14px;box-shadow:3px 4px 0 rgba(10,20,24,.5);flex-shrink:0;overflow:visible}
   .coin{position:absolute;bottom:-5px;right:-5px;display:flex;align-items:center;justify-content:center;border-radius:50%;background:radial-gradient(circle at 35% 30%,#ffe98f,var(--gold));border:2.5px solid var(--goldd);color:#7a4d00;box-shadow:0 2px 0 rgba(0,0,0,.35);font-weight:700}
@@ -66,6 +78,115 @@ const bankTotal=p=>(p.bank||[]).reduce((s,c)=>s+c.value,0);
 function rentFor(p,c){const n=Math.min(propsIn(p,c).length,SETS[c].size);if(!n)return 0;let r=SETS[c].rent[n-1];bldsIn(p,c).forEach(b=>r+=b.action==="house"?3:4);return r;}
 function cardLabel(c){if(!c)return"card";if(c.kind==="money")return"$"+c.value+"M";if(c.kind==="prop")return c.name;if(c.kind==="wild")return c.colors==="all"?"Multi Wild":"Wild";if(c.kind==="rent")return c.colors==="all"?"Wild Rent":"Rent";return ACT[c.action].name;}
 
+/* ============ beach-tycoon mascot (original SVG) ============ */
+function mascotSVG(size, mood){
+  // mood: "toast" (default), "smug", "shock"
+  const s=size||150;
+  const brow = mood==="shock" ? `<path d="M126 150 q10 -8 20 -3 M174 147 q10 -5 20 3" stroke="#3a2a1a" stroke-width="4" fill="none" stroke-linecap="round"/>` : "";
+  const mouth = mood==="shock"
+    ? `<ellipse cx="160" cy="205" rx="13" ry="16" fill="#7a2a26"/>`
+    : `<path d="M138 198 q22 26 44 0 q-22 10 -44 0Z" fill="#7a2a26"/>`;
+  return `<svg viewBox="0 0 320 340" width="${s}" height="${s*1.06}" xmlns="http://www.w3.org/2000/svg">
+    <defs>
+      <radialGradient id="sun" cx="50%" cy="40%" r="70%"><stop offset="0%" stop-color="#ffe9a8"/><stop offset="100%" stop-color="#ffcf5e"/></radialGradient>
+      <linearGradient id="hat" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#3a3f47"/><stop offset="100%" stop-color="#161a1f"/></linearGradient>
+    </defs>
+    <!-- palm + sand vibe behind -->
+    <ellipse cx="160" cy="320" rx="120" ry="16" fill="#e9d59c" opacity=".5"/>
+    <!-- body / beach shorts -->
+    <path d="M118 250 q42 26 84 0 l8 56 q-50 22 -100 0Z" fill="#1f7a8c"/>
+    <path d="M126 262 l6 -8 8 10 8 -10 8 10 8 -10 8 10 8 -10 6 8" stroke="#ff5d52" stroke-width="6" fill="none" stroke-linecap="round" opacity=".85"/>
+    <!-- arms -->
+    <path d="M120 250 q-34 6 -44 34" stroke="#f0c08a" stroke-width="20" fill="none" stroke-linecap="round"/>
+    <path d="M200 250 q40 -2 52 -34" stroke="#f0c08a" stroke-width="20" fill="none" stroke-linecap="round"/>
+    <!-- martini in hand -->
+    <g transform="translate(244 198) rotate(12)">
+      <path d="M-16 0 L16 0 L2 22 L-2 22 Z" fill="#cfe9ff" stroke="#9cc4dd" stroke-width="2"/>
+      <ellipse cx="0" cy="2" rx="16" ry="4" fill="#ff8fae"/>
+      <rect x="-2" y="22" width="4" height="16" fill="#d9b44a"/>
+      <ellipse cx="0" cy="40" rx="12" ry="3" fill="#d9b44a"/>
+      <circle cx="9" cy="-2" r="3" fill="#8fd14f"/>
+    </g>
+    <!-- neck + head -->
+    <rect x="146" y="232" width="28" height="22" fill="#f0c08a"/>
+    <circle cx="160" cy="180" r="62" fill="url(#sun)" stroke="#e0a96b" stroke-width="2"/>
+    <circle cx="160" cy="180" r="62" fill="#f3c892"/>
+    <!-- ears -->
+    <circle cx="100" cy="184" r="12" fill="#f0c08a"/><circle cx="220" cy="184" r="12" fill="#f0c08a"/>
+    ${brow}
+    <!-- sunglasses -->
+    <g>
+      <rect x="118" y="158" width="38" height="26" rx="10" fill="#15181c"/>
+      <rect x="164" y="158" width="38" height="26" rx="10" fill="#15181c"/>
+      <rect x="156" y="166" width="8" height="6" fill="#15181c"/>
+      <rect x="122" y="162" width="14" height="6" rx="3" fill="#3a4047"/>
+    </g>
+    <!-- big white mustache -->
+    <path d="M122 196 q20 -16 38 -4 q18 -12 38 4 q-18 22 -38 10 q-20 12 -38 -10Z" fill="#fbfbf6" stroke="#d8d2c2" stroke-width="1.5"/>
+    ${mouth}
+    <!-- top hat -->
+    <ellipse cx="160" cy="128" rx="74" ry="16" fill="url(#hat)"/>
+    <path d="M118 128 q0 -64 4 -74 q38 -10 76 0 q4 10 4 74 Z" fill="url(#hat)"/>
+    <rect x="116" y="120" width="88" height="14" rx="4" fill="#e0352a"/>
+  </svg>`;
+}
+
+/* ============ action announcement overlay ============ */
+let lastAnnounceSeq = 0;
+const REACTIONS = ["toast","smug","toast","smug","shock"];
+function showAnnounce(a){
+  // build the action card visual from the action key
+  const isAction = ACT[a.kind] !== undefined;
+  const big = a.big; // Deal Breaker / Just Say No
+  const mood = a.kind==="justsayno" ? "smug" : (a.kind==="dealbreaker" ? "smug" : (a.kind==="rent"||a.kind==="debtcollector" ? "smug" : "toast"));
+  const emoji = EMOJI[a.kind] || "🎴";
+  const titleColor = a.kind==="justsayno" ? "var(--teal)" : (big ? "#fff" : "var(--gold)");
+  const headline = isAction ? ACT[a.kind].name : (a.kind==="rent" ? "RENT!" : a.kind.toUpperCase());
+
+  // pseudo-card to render with cardHTML
+  let cardObj;
+  if(isAction) cardObj={id:-1,kind:"action",action:a.kind,value:ACT[a.kind].v};
+  else cardObj={id:-1,kind:"rent",colors:"all",value:3};
+
+  const flashClass = big ? (a.kind==="justsayno" ? "flashB" : "flashR") : "";
+  const overlayBg = big
+    ? (a.kind==="justsayno" ? "animation:flashbgB 1s ease forwards" : "animation:flashbg 1s ease forwards")
+    : "background:rgba(5,15,17,.55)";
+
+  const confetti = big ? `<div style="position:absolute;inset:0;overflow:hidden;pointer-events:none">${
+    Array.from({length:22},(_,i)=>{const cols=["#ff5d52","#ffd84d","#00A19B","#f566b4","#3fbf5a"];const c=cols[i%5];const left=Math.random()*100;const delay=Math.random()*.4;return `<div class="confetti-pc" style="left:${left}%;background:${c};animation-delay:${delay}s"></div>`;}).join("")
+  }</div>` : "";
+
+  const d=document.createElement("div");
+  d.className="overlay announce-overlay";
+  d.style.cssText=`position:fixed;inset:0;z-index:70;display:flex;align-items:center;justify-content:center;padding:16px;${overlayBg}`;
+  d.innerHTML=`
+    ${confetti}
+    <div class="${big?'announce-big announce-shake':'announce-card'}" style="text-align:center;max-width:420px">
+      ${big?`<div class="disp" style="font-size:${a.kind==='justsayno'?42:38}px;color:${titleColor};text-shadow:3px 4px 0 rgba(0,0,0,.5);margin-bottom:6px;letter-spacing:1px">${a.kind==='justsayno'?'🚫 JUST SAY NO! 🚫':'💥 DEAL BREAKER! 💥'}</div>`:''}
+      <div style="display:flex;align-items:flex-end;justify-content:center;gap:14px">
+        <div style="filter:drop-shadow(3px 4px 0 rgba(0,0,0,.4));animation:mascotPop .5s cubic-bezier(.2,1.2,.3,1) both">${mascotSVG(big?150:120,mood)}</div>
+        <div style="transform:scale(${big?1.25:1.1});margin-bottom:10px">${cardHTML(cardObj,{})}</div>
+      </div>
+      <div style="margin-top:14px;background:#10373e;border:3px solid ${big?(a.kind==='justsayno'?'var(--teal)':'var(--coral)'):'#2a6a70'};border-radius:18px;padding:12px 18px;box-shadow:0 5px 0 rgba(0,0,0,.4);display:inline-block">
+        <div style="font-weight:700;font-size:17px;color:#fff">${a.actor||""} ${emoji}</div>
+        ${!big?`<div class="disp" style="font-size:20px;color:${titleColor};margin:2px 0">${headline}</div>`:''}
+        <div class="muted" style="font-weight:600;margin-top:2px">${a.impact||""}${a.target?` <span style="color:#fff">→ ${a.target}</span>`:""}</div>
+      </div>
+    </div>`;
+  document.body.appendChild(d);
+  const life = big ? 5000 : 5000;
+  setTimeout(()=>{ d.style.animation="popOut .35s ease forwards"; d.firstElementChild&&(d.querySelector('.announce-card,.announce-big').style.animation="popOut .35s ease forwards"); setTimeout(()=>d.remove(),350); }, life);
+  // auto-dismiss on tap too
+  d.onclick=()=>{ d.remove(); };
+}
+function maybeAnnounce(v){
+  if(v && v.announce && v.announce.seq && v.announce.seq>lastAnnounceSeq){
+    lastAnnounceSeq=v.announce.seq;
+    showAnnounce(v.announce);
+  }
+}
+
 /* ============ socket + app state ============ */
 const socket = io();
 let me = { name: localStorage.getItem("pd_name") || "" };
@@ -84,8 +205,8 @@ const urlCode = new URLSearchParams(location.search).get("room");
 
 socket.on("connect", () => { if(urlCode && screen==="home"){ /* prefill below */ } });
 socket.on("lobby", (l)=>{ lobby=l; myCode=l.code; if(screen!=="game") screen="lobby"; render(); });
-socket.on("started", ()=>{ screen="game"; render(); });
-socket.on("state", (v)=>{ G=v; screen="game"; render(); });
+socket.on("started", ()=>{ lastAnnounceSeq=0; screen="game"; render(); });
+socket.on("state", (v)=>{ G=v; screen="game"; maybeAnnounce(v); render(); });
 socket.on("kicked", ()=>{ toast("You were removed from the room."); reset(); });
 socket.on("disconnect", ()=>{ toast("Disconnected. Reconnecting…"); });
 
@@ -110,12 +231,13 @@ function render(){
 function renderHome(){
   const prefill = urlCode ? urlCode.toUpperCase() : "";
   el.innerHTML = `
-   <div style="max-width:520px;margin:6vh auto 0">
-    <div style="text-align:center;margin-bottom:14px">
+   <div style="max-width:520px;margin:5vh auto 0">
+    <div style="text-align:center;margin-bottom:6px">
       ${"POMPANO".split("").map((k,i)=>`<span class="kc" style="background:var(--face);color:var(--ink);animation-delay:${i*0.08}s">${k}</span>`).join(" ")}
       <div style="height:8px"></div>
       ${"DEAL".split("").map((k,i)=>`<span class="kc" style="background:var(--teal);color:#fff;animation-delay:${(i+7)*0.08}s">${k}</span>`).join(" ")}
     </div>
+    <div style="text-align:center;margin:-4px 0 2px;filter:drop-shadow(3px 5px 0 rgba(0,0,0,.35))">${mascotSVG(150,"toast")}</div>
     <p style="text-align:center" class="muted">Play live with friends anywhere · first to 3 sets wins</p>
     <div class="panel">
       <label class="muted small">YOUR NAME</label>
