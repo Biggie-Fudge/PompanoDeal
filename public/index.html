@@ -384,6 +384,13 @@ function renderLobby(){
           <span style="font-weight:700">${s.isBot?"🤖":"🧑"} ${s.name}${s.sid===lobby.hostSid?' <span class="gold small">★ host</span>':''}${(!s.isBot&&!s.connected)?' <span class="muted small">(away)</span>':''}</span>
           ${isHost && s.sid!==lobby.hostSid ? `<button class="tbtn coral small" style="padding:5px 10px" onclick="window._remove(${i})">remove</button>`:''}
         </div>`).join("")}
+      ${isHost && lobby.seats.some(s=>s.isBot) ? `
+        <div style="margin-top:10px">
+          <div class="muted small" style="text-transform:uppercase;letter-spacing:1.5px;margin-bottom:6px">🤖 Bot difficulty</div>
+          <div class="row" style="gap:6px">
+            ${["easy","medium","hard"].map(lv=>`<button class="tbtn" style="flex:1;background:${(lobby.botLevel||'medium')===lv?'var(--teal)':'#1c474d'};text-transform:capitalize" data-lv="${lv}">${lv}</button>`).join("")}
+          </div>
+        </div>` : (lobby.seats.some(s=>s.isBot) ? `<div class="muted small" style="text-align:center;margin-top:8px">Bot difficulty: <b style="text-transform:capitalize">${lobby.botLevel||'medium'}</b></div>` : '')}
       ${isHost?`
         <button class="tbtn coral" style="width:100%;margin-top:10px;font-family:var(--disp);font-size:18px" ${lobby.seats.length<2?'disabled':''} onclick="window._start()">${lobby.seats.length<2?'WAITING FOR PLAYERS…':'START GAME'}</button>
       `:`<p class="muted" style="text-align:center;margin-top:10px">Waiting for the host to start…</p>`}
@@ -392,6 +399,7 @@ function renderLobby(){
    </div>`;
   window._copy=(txt)=>{navigator.clipboard?.writeText(txt).then(()=>toast("Copied!"),()=>toast(txt));};
   window._addbot=addBot; window._remove=removeSeat; window._start=startGame;
+  document.querySelectorAll("[data-lv]").forEach(b=>b.onclick=()=>socket.emit("setBotLevel",{level:b.dataset.lv},ack));
   window._leave=()=>{socket.emit("leaveRoom");clearSession();reset();};
 }
 
@@ -657,11 +665,13 @@ function renderPicker(){
       <div class="row" style="margin-bottom:14px">${opts.map(c=>`<button class="tbtn" style="background:${SETS[c].hex};${ps.color===c?'outline:3.5px solid var(--gold)':''}" data-col="${c}">${SETS[c].label} · $${rentFor(my,c)}M</button>`).join("")}</div>
       ${needTarget?`<div class="muted small" style="text-transform:uppercase;letter-spacing:2px;margin-bottom:6px">Who pays?</div><div class="row" style="margin-bottom:14px">${others.map(o=>`<button class="tbtn" style="background:${ps.target===o.i?'var(--teal)':'#1c474d'}" data-t="${o.i}">${o.p.name} · $${bankTotal(o.p)}M</button>`).join("")}</div>`:''}
       ${maxDtr>0?`<div class="muted small" style="text-transform:uppercase;letter-spacing:2px;margin-bottom:6px">Double the Rent (extra play each)</div><div class="row" style="margin-bottom:14px">${Array.from({length:maxDtr+1},(_,n)=>`<button class="tbtn" style="background:${ps.dtr===n?'var(--teal)':'#1c474d'}" data-d="${n}">${n===0?'None':'×'+Math.pow(2,n)}</button>`).join("")}</div>`:''}
-      <button class="tbtn teal" style="width:100%;${needTarget&&ps.target==null?'opacity:.4':''}" ${needTarget&&ps.target==null?'disabled':''} onclick="window._rent()">Charge $${amt}M${needTarget?'':' to everyone'}</button>${close}`);
+      <button class="tbtn teal" style="width:100%;${needTarget&&ps.target==null?'opacity:.4':''}" ${needTarget&&ps.target==null?'disabled':''} onclick="window._rent()">Charge $${amt}M${needTarget?'':' to everyone'}</button>
+      <button class="tbtn slate" style="width:100%;margin-top:8px" onclick="window._bankRent()">Bank as $${card.value}M instead</button>${close}`);
     document.querySelectorAll(".overlay.picker .tbtn[data-col]").forEach(n=>n.onclick=()=>{ps.color=n.dataset.col;renderPicker();});
     document.querySelectorAll(".overlay.picker .tbtn[data-t]").forEach(n=>n.onclick=()=>{ps.target=+n.dataset.t;renderPicker();});
     document.querySelectorAll(".overlay.picker .tbtn[data-d]").forEach(n=>n.onclick=()=>{ps.dtr=+n.dataset.d;renderPicker();});
     window._rent=()=>{ socket.emit("playRent",{cardId:card.id,color:ps.color,target:ps.target,doubles:ps.dtr},ack); pickerState=null; render(); };
+    window._bankRent=()=>{ socket.emit("playCard",{cardId:card.id,as:"bank"},ack); pickerState=null; render(); };
   }
   else if(ps.kind==="pickPlayer"){
     showOverlay("picker",`<div class="disp" style="font-size:20px;margin-bottom:12px">Who owes you $5M?</div>${others.map(o=>`<button class="tbtn teal" style="width:100%;text-align:left;margin-bottom:8px" data-t="${o.i}">${o.p.name} · bank $${bankTotal(o.p)}M</button>`).join("")}${close}`);
