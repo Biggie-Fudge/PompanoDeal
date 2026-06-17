@@ -20,6 +20,7 @@ app.use(express.static(join(__dirname, "public")));
 
 const PORT = process.env.PORT || 3000;
 const code4 = customAlphabet("ABCDEFGHJKLMNPQRSTUVWXYZ23456789", 4); // no confusing chars
+const makeToken = customAlphabet("abcdefghijklmnopqrstuvwxyz0123456789", 20); // persistent seat identity
 
 /* rooms: code -> { code, hostSid, seats:[{name,isBot,sid,ready}], game, started } */
 const rooms = new Map();
@@ -40,6 +41,28 @@ function pushGameViews(room) {
   room.seats.forEach((s, idx) => {
     if (s.sid && !s.isBot) io.to(s.sid).emit("state", viewFor(g, idx));
   });
+  // Mirror meaningful game events into the chat feed as a play-by-play.
+  if (g && g.announce && g.announce.seq && g.announce.seq !== room.lastChatSeq) {
+    room.lastChatSeq = g.announce.seq;
+    const a = g.announce;
+    let line = "";
+    const tgt = a.target ? ` → ${a.target}` : "";
+    if (a.kind === "dealbreaker") line = `💥 ${a.actor} DEAL BREAKERS ${a.target}! ${a.impact}`;
+    else if (a.kind === "justsayno") line = `🚫 ${a.actor} plays JUST SAY NO! ${a.impact}`;
+    else if (a.kind === "rent") line = `💰 ${a.actor}: ${a.impact}`;
+    else if (a.kind === "slydeal") line = `🕶️ ${a.actor} Sly Deals${tgt}`;
+    else if (a.kind === "forceddeal") line = `🔁 ${a.actor} Forced Deals${tgt}`;
+    else if (a.kind === "debtcollector") line = `💸 ${a.actor} sics a Debt Collector${tgt}`;
+    else if (a.kind === "birthday") line = `🎂 It's ${a.actor}'s birthday — everyone pays!`;
+    else if (a.kind === "passgo") line = `🎲 ${a.actor} hits Pass Go`;
+    else if (a.kind === "house" || a.kind === "hotel") line = `🏠 ${a.actor} ${a.impact}`;
+    if (line) io.to(room.code).emit("chat", { name: "📣 PLAY-BY-PLAY", text: line, ts: Date.now(), system: true });
+  }
+  // Announce the winner once.
+  if (g && g.winner != null && room.lastWinAnnounced !== g.winner) {
+    room.lastWinAnnounced = g.winner;
+    io.to(room.code).emit("chat", { name: "🏆 GAME OVER", text: `${g.players[g.winner].name} wins with 3 sets!`, ts: Date.now(), system: true });
+  }
 }
 
 // Drive bot turns + auto-advance through bot-only pending steps, with small delays
@@ -49,6 +72,15 @@ function pumpBots(room) {
   // resolve any pending effect chain first (handles bot JSN / bot payments)
   if (g.pend && !g.inter) { step(g); pushGameViews(room); }
   if (g.inter || g.winner != null) { pushGameViews(room); return; }
+  // skip any away (disconnected) human whose turn it now is
+  const curSeat = room.seats[g.cur];
+  const curPlayer = g.players[g.cur];
+  if (curPlayer && !curPlayer.isBot && curSeat && !curSeat.sid && !g.inter && !g.pend) {
+    log(g, `⏭️ ${curPlayer.name} is away — turn skipped.`);
+    advance(g);
+    pushGameViews(room);
+    return pumpBots(room);
+  }
   const cur = g.players[g.cur];
   if (cur.isBot) {
     setTimeout(() => {
@@ -75,15 +107,17 @@ io.on("connection", (socket) => {
   socket.on("createRoom", ({ name }, cb) => {
     let code = code4();
     while (rooms.has(code)) code = code4();
+    const token = makeToken();
     const room = {
       code, hostSid: socket.id, started: false,
-      seats: [{ name: (name || "Host").slice(0, 16), isBot: false, sid: socket.id, ready: true }],
+      seats: [{ name: (name || "Host").slice(0, 16), isBot: false, sid: socket.id, ready: true, token }],
       game: null,
     };
     rooms.set(code, room);
     socket.join(code);
     socket.data.code = code;
-    cb?.({ ok: true, code });
+    socket.data.token = token;
+    cb?.({ ok: true, code, token });
     broadcastLobby(room);
   });
 
@@ -94,11 +128,44 @@ io.on("connection", (socket) => {
     if (room.started) return cb?.({ ok: false, error: "That game already started." });
     const humanSeats = room.seats.filter((s) => !s.isBot).length;
     if (humanSeats >= 5) return cb?.({ ok: false, error: "Room is full (5 players max)." });
-    room.seats.push({ name: (name || "Player").slice(0, 16), isBot: false, sid: socket.id, ready: true });
+    const token = makeToken();
+    room.seats.push({ name: (name || "Player").slice(0, 16), isBot: false, sid: socket.id, ready: true, token });
     socket.join(code);
     socket.data.code = code;
-    cb?.({ ok: true, code });
+    socket.data.token = token;
+    cb?.({ ok: true, code, token });
     broadcastLobby(room);
+  });
+
+  // Rejoin an in-progress (or lobby) room after a disconnect/reload using a saved token.
+  socket.on("rejoin", ({ code, token }, cb) => {
+    code = (code || "").toUpperCase().trim();
+    const room = rooms.get(code);
+    if (!room) return cb?.({ ok: false, error: "Room no longer exists." });
+    const seat = room.seats.find((s) => s.token === token && !s.isBot);
+    if (!seat) return cb?.({ ok: false, error: "Seat not found — it may have expired." });
+    // re-bind this socket to the existing seat
+    if (seat.disconnectTimer) { clearTimeout(seat.disconnectTimer); seat.disconnectTimer = null; }
+    seat.sid = socket.id;
+    socket.join(code);
+    socket.data.code = code;
+    socket.data.token = token;
+    // if this player was the host, restore host pointer
+    if (seat.wasHost) { room.hostSid = socket.id; seat.wasHost = false; }
+    if (room.hostSid == null) room.hostSid = socket.id;
+    if (room.game) {
+      const pl = room.game.players.find((p) => p.token === token);
+      if (pl) { pl.connected = true; pl.sid = socket.id; }
+    }
+    cb?.({ ok: true, code, started: room.started });
+    if (room.started && room.game) {
+      const idx = room.seats.indexOf(seat);
+      io.to(socket.id).emit("state", viewFor(room.game, idx));
+      io.to(room.code).emit("chat", { name: "📣 PLAY-BY-PLAY", text: `🔌 ${seat.name} reconnected`, ts: Date.now(), system: true });
+      pushGameViews(room); // refresh everyone so they see the seat is back
+    } else {
+      broadcastLobby(room);
+    }
   });
 
   socket.on("addBot", (_, cb) => {
@@ -130,8 +197,8 @@ io.on("connection", (socket) => {
     if (socket.id !== room.hostSid) return cb?.({ ok: false, error: "Only the host can start." });
     if (room.seats.length < 2) return cb?.({ ok: false, error: "Need at least 2 players." });
     room.game = createGame(room.seats.map((s) => ({ name: s.name, isBot: s.isBot, sid: s.sid })));
-    // map seat sids onto player order (createGame preserves order)
-    room.seats.forEach((s, i) => { room.game.players[i].sid = s.sid; });
+    // map seat sids + tokens onto player order (createGame preserves order)
+    room.seats.forEach((s, i) => { room.game.players[i].sid = s.sid; room.game.players[i].token = s.token || null; });
     room.started = true;
     io.to(room.code).emit("started");
     pushGameViews(room);
@@ -315,6 +382,23 @@ io.on("connection", (socket) => {
     cb?.({ ok: true });
   });
 
+  socket.on("chat", ({ text }) => {
+    const room = rooms.get(socket.data.code);
+    if (!room) return;
+    let msg = (text || "").toString().slice(0, 140).trim();
+    if (!msg) return;
+    // light anti-spam: max ~5 messages per 4 seconds per socket
+    const now = Date.now();
+    socket.data.chatTimes = (socket.data.chatTimes || []).filter((t) => now - t < 4000);
+    if (socket.data.chatTimes.length >= 5) return;
+    socket.data.chatTimes.push(now);
+    // resolve sender name from their seat (falls back gracefully)
+    let name = "Player";
+    const seat = room.seats.find((s) => s.sid === socket.id);
+    if (seat) name = seat.name;
+    io.to(room.code).emit("chat", { name, text: msg, ts: now });
+  });
+
   socket.on("leaveRoom", () => handleLeave(socket));
   socket.on("disconnect", () => handleLeave(socket));
 });
@@ -326,11 +410,10 @@ function handleLeave(socket) {
   if (!room) return;
 
   if (!room.started) {
-    // remove their seat from the lobby
+    // Lobby: remove their seat entirely (no game in progress to preserve).
     const idx = room.seats.findIndex((s) => s.sid === socket.id);
     if (idx >= 0) room.seats.splice(idx, 1);
     if (socket.id === room.hostSid) {
-      // promote next human, or close room
       const nextHuman = room.seats.find((s) => !s.isBot && s.sid);
       if (nextHuman) { room.hostSid = nextHuman.sid; }
       else { rooms.delete(code); return; }
@@ -338,15 +421,60 @@ function handleLeave(socket) {
     if (room.seats.filter((s) => !s.isBot).length === 0) { rooms.delete(code); return; }
     broadcastLobby(room);
   } else {
-    // mid-game: mark disconnected; their turns auto-skip via a simple flag
+    // Mid-game: keep the seat alive for a grace period so they can rejoin.
     const seat = room.seats.find((s) => s.sid === socket.id);
-    if (seat) { seat.sid = null; }
+    if (!seat) return;
+    const wasHost = socket.id === room.hostSid;
+    seat.sid = null;
+    if (wasHost) seat.wasHost = true;
     const g = room.game;
-    const pl = g.players.find((p) => p.sid === socket.id);
+    const pl = g.players.find((p) => p.token === seat.token);
     if (pl) { pl.connected = false; pl.sid = null; }
-    // if everyone human left, drop the room
-    if (room.seats.every((s) => s.isBot || !s.sid)) { rooms.delete(code); return; }
+
+    // hand off host pointer to any still-connected human, temporarily
+    if (wasHost) {
+      const alt = room.seats.find((s) => !s.isBot && s.sid);
+      room.hostSid = alt ? alt.sid : null;
+    }
+
+    io.to(room.code).emit("chat", { name: "📣 PLAY-BY-PLAY", text: `🔌 ${seat.name} lost connection…`, ts: Date.now(), system: true });
     pushGameViews(room);
+    maybeAutoSkip(room);
+
+    // Grace period: if they don't return, retire the seat.
+    seat.disconnectTimer = setTimeout(() => {
+      seat.disconnectTimer = null;
+      // still gone?
+      if (seat.sid) return;
+      io.to(room.code).emit("chat", { name: "📣 PLAY-BY-PLAY", text: `👋 ${seat.name} left the game`, ts: Date.now(), system: true });
+      // if no connected humans remain, drop the room
+      if (room.seats.every((s) => s.isBot || !s.sid)) { rooms.delete(room.code); return; }
+      maybeAutoSkip(room);
+      pushGameViews(room);
+    }, 150000); // 2.5 minutes
+
+    // if no connected humans remain at all, keep room briefly (timers will clean up)
+  }
+}
+
+// If it's a disconnected player's turn, skip it so the game keeps moving.
+function maybeAutoSkip(room) {
+  const g = room.game;
+  if (!g || g.winner != null) return;
+  let guard = 0;
+  // skip while the current player is a disconnected human and there's no pending prompt to them
+  while (guard++ < (g.players.length + 1)) {
+    const seat = room.seats[g.cur];
+    const cur = g.players[g.cur];
+    if (!cur || cur.isBot) break;
+    const connected = seat && seat.sid;
+    if (connected) break;
+    if (g.inter || g.pend) break; // don't bulldoze an active interaction
+    log(g, `⏭️ ${cur.name} is away — turn skipped.`);
+    advance(g);
+    pushGameViews(room);
+    pumpBots(room);
+    if (g.inter) break;
   }
 }
 
