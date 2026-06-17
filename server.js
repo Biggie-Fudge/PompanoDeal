@@ -30,13 +30,16 @@ function roomPublic(room) {
     code: room.code,
     started: room.started,
     hostSid: room.hostSid,
+    botLevel: room.botLevel || "medium",
     seats: room.seats.map((s) => ({ name: s.name, isBot: s.isBot, connected: !!s.sid || s.isBot, ready: s.ready })),
   };
 }
 function broadcastLobby(room) {
+  room.lastActivity = Date.now();
   io.to(room.code).emit("lobby", roomPublic(room));
 }
 function pushGameViews(room) {
+  room.lastActivity = Date.now();
   const g = room.game;
   room.seats.forEach((s, idx) => {
     if (s.sid && !s.isBot) io.to(s.sid).emit("state", viewFor(g, idx));
@@ -112,6 +115,7 @@ io.on("connection", (socket) => {
       code, hostSid: socket.id, started: false,
       seats: [{ name: (name || "Host").slice(0, 16), isBot: false, sid: socket.id, ready: true, token }],
       game: null,
+      lastActivity: Date.now(),
     };
     rooms.set(code, room);
     socket.join(code);
@@ -146,6 +150,7 @@ io.on("connection", (socket) => {
     if (!seat) return cb?.({ ok: false, error: "Seat not found — it may have expired." });
     // re-bind this socket to the existing seat
     if (seat.disconnectTimer) { clearTimeout(seat.disconnectTimer); seat.disconnectTimer = null; }
+    seat.disconnectedAt = null;
     seat.sid = socket.id;
     socket.join(code);
     socket.data.code = code;
@@ -178,6 +183,16 @@ io.on("connection", (socket) => {
     cb?.({ ok: true });
   });
 
+  socket.on("setBotLevel", ({ level }, cb) => {
+    const room = rooms.get(socket.data.code);
+    if (!room || room.started) return cb?.({ ok: false });
+    if (socket.id !== room.hostSid) return cb?.({ ok: false, error: "Only the host can set difficulty." });
+    if (!["easy", "medium", "hard"].includes(level)) return cb?.({ ok: false, error: "Invalid level." });
+    room.botLevel = level;
+    broadcastLobby(room);
+    cb?.({ ok: true });
+  });
+
   socket.on("removeSeat", ({ index }, cb) => {
     const room = rooms.get(socket.data.code);
     if (!room || room.started) return;
@@ -196,7 +211,7 @@ io.on("connection", (socket) => {
     if (!room) return;
     if (socket.id !== room.hostSid) return cb?.({ ok: false, error: "Only the host can start." });
     if (room.seats.length < 2) return cb?.({ ok: false, error: "Need at least 2 players." });
-    room.game = createGame(room.seats.map((s) => ({ name: s.name, isBot: s.isBot, sid: s.sid })));
+    room.game = createGame(room.seats.map((s) => ({ name: s.name, isBot: s.isBot, sid: s.sid })), { botLevel: room.botLevel || "medium" });
     // map seat sids + tokens onto player order (createGame preserves order)
     room.seats.forEach((s, i) => { room.game.players[i].sid = s.sid; room.game.players[i].token = s.token || null; });
     room.started = true;
@@ -223,6 +238,12 @@ io.on("connection", (socket) => {
     };
   }
 
+  // Validation helpers: reject malformed payloads rather than letting them index
+  // into undefined and corrupt state.
+  const validIdx = (g, i) => Number.isInteger(i) && i >= 0 && i < g.players.length;
+  const validColor = (c) => typeof c === "string" && ORDER.includes(c);
+  const validCardId = (id) => Number.isInteger(id) && id > 0;
+
   socket.on("playCard", withTurn((room, g, me, { cardId, as }) => {
     if (g.plays <= 0) return;
     const p = g.players[me];
@@ -235,8 +256,11 @@ io.on("connection", (socket) => {
       const col = (card.colors === "all" ? ORDER : card.colors).includes(as) ? as : (card.colors === "all" ? "pink" : card.colors[0]);
       removeHand(p, cardId); card.color = col; placeProp(p, card); g.plays--; log(g, `${p.name} plays a wild as ${SETS[col].label}.`); return;
     }
-    // action card banked as money
-    if (as === "bank") { removeHand(p, cardId); p.bank.push(card); g.plays--; log(g, `${p.name} banks ${ACT[card.action].name} ($${card.value}M).`); return; }
+    // Rent or action card banked as money (any non-property card with a value).
+    if (as === "bank") {
+      const label = card.kind === "action" ? ACT[card.action].name : (card.kind === "rent" ? "Rent" : "card");
+      removeHand(p, cardId); p.bank.push(card); g.plays--; log(g, `${p.name} banks ${label} ($${card.value}M).`); return;
+    }
   }));
 
   socket.on("playAction", withTurn((room, g, me, payload) => {
@@ -251,16 +275,17 @@ io.on("connection", (socket) => {
     if (action === "birthday") { removeHand(p, cardId); g.discard.push(card); g.plays--; log(g, `🎂 ${p.name} declares a birthday!`); announce(g, { kind: "birthday", actor: me, impact: "Everyone pays $2M!" }); g.pend = { type: "birthday", src: me, amount: 2, queue: others }; step(g); return; }
     if (action === "debtcollector") {
       const t = payload.target;
-      if (!others.includes(t)) return;
+      if (!validIdx(g, t) || !others.includes(t)) return;
       removeHand(p, cardId); g.discard.push(card); g.plays--; log(g, `${p.name} sends a Debt Collector after ${g.players[t].name}.`); announce(g, { kind: "debtcollector", actor: me, target: t, impact: "$5M please!" }); g.pend = { type: "debt", src: me, amount: 5, queue: [t] }; step(g); return;
     }
     if (action === "dealbreaker") {
       const { target, color } = payload;
-      if (!others.includes(target) || !isFull(g.players[target], color)) return;
+      if (!validIdx(g, target) || !validColor(color) || !others.includes(target) || !isFull(g.players[target], color)) return;
       removeHand(p, cardId); g.discard.push(card); g.plays--; log(g, `${p.name} plays Deal Breaker on ${g.players[target].name}!`); announce(g, { kind: "dealbreaker", actor: me, target, impact: `Steals the ${SETS[color].label} set!`, big: true }); g.pend = { type: "break", src: me, queue: [target], color }; step(g); return;
     }
     if (action === "slydeal") {
       const { target, color, targetCardId } = payload;
+      if (!validIdx(g, target) || !validColor(color) || !validCardId(targetCardId)) return;
       const tp = g.players[target];
       if (!others.includes(target) || isFull(tp, color)) return;
       if (!propsIn(tp, color).some((c) => c.id === targetCardId)) return;
@@ -268,6 +293,7 @@ io.on("connection", (socket) => {
     }
     if (action === "forceddeal") {
       const { target, theirColor, theirId, myColor, myId } = payload;
+      if (!validIdx(g, target) || !validColor(theirColor) || !validColor(myColor) || !validCardId(theirId) || !validCardId(myId)) return;
       const tp = g.players[target];
       if (!others.includes(target) || isFull(tp, theirColor) || isFull(p, myColor)) return;
       if (!propsIn(tp, theirColor).some((c) => c.id === theirId)) return;
@@ -276,7 +302,7 @@ io.on("connection", (socket) => {
     }
     if (action === "house" || action === "hotel") {
       const { color } = payload;
-      if (!isFull(p, color) || color === "transit" || color === "utility") return;
+      if (!validColor(color) || !isFull(p, color) || color === "transit" || color === "utility") return;
       const hasHouse = bldsIn(p, color).some((b) => b.action === "house");
       const hasHotel = bldsIn(p, color).some((b) => b.action === "hotel");
       if (action === "house" && hasHouse) return;
@@ -426,6 +452,7 @@ function handleLeave(socket) {
     if (!seat) return;
     const wasHost = socket.id === room.hostSid;
     seat.sid = null;
+    seat.disconnectedAt = Date.now();
     if (wasHost) seat.wasHost = true;
     const g = room.game;
     const pl = g.players.find((p) => p.token === seat.token);
@@ -441,19 +468,18 @@ function handleLeave(socket) {
     pushGameViews(room);
     maybeAutoSkip(room);
 
-    // Grace period: if they don't return, retire the seat.
-    seat.disconnectTimer = setTimeout(() => {
-      seat.disconnectTimer = null;
-      // still gone?
-      if (seat.sid) return;
-      io.to(room.code).emit("chat", { name: "📣 PLAY-BY-PLAY", text: `👋 ${seat.name} left the game`, ts: Date.now(), system: true });
-      // if no connected humans remain, drop the room
-      if (room.seats.every((s) => s.isBot || !s.sid)) { rooms.delete(room.code); return; }
-      maybeAutoSkip(room);
-      pushGameViews(room);
-    }, 150000); // 2.5 minutes
-
-    // if no connected humans remain at all, keep room briefly (timers will clean up)
+    // Grace period: only start a timer if one isn't already running (guards against
+    // rapid disconnect/reconnect churn restarting the clock or stacking timers).
+    if (!seat.disconnectTimer) {
+      seat.disconnectTimer = setTimeout(() => {
+        seat.disconnectTimer = null;
+        if (seat.sid) return; // they came back
+        io.to(room.code).emit("chat", { name: "📣 PLAY-BY-PLAY", text: `👋 ${seat.name} left the game`, ts: Date.now(), system: true });
+        if (room.seats.every((s) => s.isBot || !s.sid)) { rooms.delete(room.code); return; }
+        maybeAutoSkip(room);
+        pushGameViews(room);
+      }, 150000); // 2.5 minutes
+    }
   }
 }
 
@@ -479,6 +505,27 @@ function maybeAutoSkip(room) {
 }
 
 app.get("/healthz", (_, res) => res.send("ok"));
+
+// Periodic sweep: reap stale rooms so the in-memory Map doesn't grow unbounded.
+// - Lobbies idle > 30 min, or finished games idle > 15 min, or rooms with no
+//   connected humans idle > 5 min, get deleted (and their timers cleared).
+setInterval(() => {
+  const now = Date.now();
+  for (const [code, room] of rooms) {
+    const idle = now - (room.lastActivity || 0);
+    const noHumans = room.seats.every((s) => s.isBot || !s.sid);
+    const finished = room.game && room.game.winner != null;
+    let drop = false;
+    if (noHumans && idle > 5 * 60 * 1000) drop = true;
+    else if (!room.started && idle > 30 * 60 * 1000) drop = true;
+    else if (finished && idle > 15 * 60 * 1000) drop = true;
+    else if (idle > 60 * 60 * 1000) drop = true; // hard cap: 1h idle
+    if (drop) {
+      room.seats.forEach((s) => { if (s.disconnectTimer) clearTimeout(s.disconnectTimer); });
+      rooms.delete(code);
+    }
+  }
+}, 5 * 60 * 1000); // every 5 minutes
 
 httpServer.listen(PORT, () => {
   console.log(`Pompano Deal server running on port ${PORT}`);
