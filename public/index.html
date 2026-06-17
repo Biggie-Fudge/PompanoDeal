@@ -48,6 +48,21 @@
   .hand{display:flex;gap:10px;overflow-x:auto;padding:6px 2px 8px}
   .toast{position:fixed;left:50%;top:18px;transform:translateX(-50%);background:#10373e;border:2.5px solid var(--coral);color:#fff;padding:10px 16px;border-radius:14px;font-weight:600;z-index:80;box-shadow:0 4px 0 rgba(0,0,0,.35)}
   a.link{color:var(--teal);font-weight:700}
+  /* chat */
+  .chat-fab{position:fixed;right:14px;bottom:calc(14px + env(safe-area-inset-bottom));z-index:60;width:56px;height:56px;border-radius:50%;background:var(--teal);border:3px solid var(--outline);box-shadow:0 4px 0 rgba(7,20,22,.5);display:flex;align-items:center;justify-content:center;font-size:24px;cursor:pointer}
+  .chat-fab:active{transform:scale(.94)}
+  .chat-badge{position:absolute;top:-4px;right:-4px;min-width:22px;height:22px;padding:0 5px;border-radius:11px;background:var(--coral);border:2px solid #fff;color:#fff;font-size:12px;font-weight:700;display:flex;align-items:center;justify-content:center}
+  .chat-panel{position:fixed;right:14px;bottom:calc(14px + env(safe-area-inset-bottom));z-index:61;width:min(360px,calc(100vw - 28px));height:min(460px,70vh);background:#10373e;border:3px solid #2a6a70;border-radius:20px;box-shadow:0 8px 0 rgba(0,0,0,.4);display:flex;flex-direction:column;overflow:hidden}
+  .chat-head{display:flex;align-items:center;justify-content:space-between;padding:10px 14px;border-bottom:2.5px solid #1f5a60;flex-shrink:0}
+  .chat-msgs{flex:1;overflow-y:auto;padding:10px 12px;display:flex;flex-direction:column;gap:7px}
+  .chat-msg{font-size:14px;line-height:1.3}
+  .chat-msg b{color:var(--gold)}
+  .chat-msg.mine b{color:var(--teal)}
+  .chat-quick{display:flex;gap:6px;flex-wrap:wrap;padding:8px 12px 0;flex-shrink:0}
+  .chat-quick button{font-size:13px;padding:6px 10px;border-radius:12px;background:#1c474d;border:2px solid rgba(7,20,22,.5);box-shadow:0 2px 0 rgba(7,20,22,.45);color:#fff;cursor:pointer;font-family:var(--font);font-weight:600}
+  .chat-quick button:active{transform:scale(.95)}
+  .chat-inrow{display:flex;gap:8px;padding:10px 12px;flex-shrink:0}
+  .chat-inrow input{flex:1;padding:9px 12px}
 </style>
 </head>
 <body>
@@ -203,18 +218,104 @@ function ack(res){ if(res&&res.ok===false&&res.error) toast(res.error); }
 /* ============ URL ?room=CODE deep-link support ============ */
 const urlCode = new URLSearchParams(location.search).get("room");
 
-socket.on("connect", () => { if(urlCode && screen==="home"){ /* prefill below */ } });
+let rejoinTried=false;
+socket.on("connect", () => {
+  const sess = loadSession();
+  if(sess && sess.token){
+    // attempt silent rejoin (covers page reload AND socket auto-reconnect after a blip)
+    socket.emit("rejoin",{code:sess.code, token:sess.token}, (r)=>{
+      rejoinTried=true;
+      if(r && r.ok){
+        myCode=sess.code;
+        me.name = me.name || localStorage.getItem("pd_name") || "";
+        history.replaceState({},"","?room="+sess.code);
+        // server will push 'state' (if game running) or 'lobby'; screen set by those handlers
+        if(!r.started){ screen="lobby"; render(); }
+      } else {
+        // stale session — clear it so we don't loop, stay on home
+        clearSession();
+        if(screen!=="game" && screen!=="lobby"){ screen="home"; render(); }
+      }
+    });
+  }
+});
 socket.on("lobby", (l)=>{ lobby=l; myCode=l.code; if(screen!=="game") screen="lobby"; render(); });
 socket.on("started", ()=>{ lastAnnounceSeq=0; screen="game"; render(); });
 socket.on("state", (v)=>{ G=v; screen="game"; maybeAnnounce(v); render(); });
 socket.on("kicked", ()=>{ toast("You were removed from the room."); reset(); });
 socket.on("disconnect", ()=>{ toast("Disconnected. Reconnecting…"); });
 
-function reset(){ screen="home"; lobby=null; G=null; myCode=null; pickerState=null; history.replaceState({},"", location.pathname); render(); }
+/* ============ chat ============ */
+let chatLog=[];        // {name,text,ts,mine}
+let chatOpen=false;
+let chatUnread=0;
+const QUICK_PHRASES=["😂","🔥","👑","💀","🍹","Booyah!","Nice try 😏","You're toast!","Pay up! 💸","No mercy","Snooze you lose","🤡"];
+socket.on("chat",(m)=>{
+  chatLog.push({...m, mine: !m.system && m.name===me.name});
+  if(chatLog.length>120) chatLog.shift();
+  if(!chatOpen && !m.system){ chatUnread++; }
+  renderChat();
+  if(chatOpen){ const box=document.getElementById("chatMsgs"); if(box) setTimeout(()=>box.scrollTop=box.scrollHeight,0); }
+});
+function sendChat(text){ const t=(text||"").trim(); if(!t) return; socket.emit("chat",{text:t}); }
+function toggleChat(){ chatOpen=!chatOpen; if(chatOpen) chatUnread=0; renderChat(); if(chatOpen){ const box=document.getElementById("chatMsgs"); if(box) setTimeout(()=>box.scrollTop=box.scrollHeight,30); } }
+
+function renderChat(){
+  // only show chat once you're in a room (lobby or game)
+  document.querySelectorAll(".chat-fab,.chat-panel").forEach(n=>n.remove());
+  if(screen!=="lobby" && screen!=="game") return;
+
+  if(!chatOpen){
+    const fab=document.createElement("div");
+    fab.className="chat-fab";
+    fab.innerHTML=`💬${chatUnread>0?`<span class="chat-badge">${chatUnread>9?'9+':chatUnread}</span>`:''}`;
+    fab.onclick=toggleChat;
+    document.body.appendChild(fab);
+    return;
+  }
+  const panel=document.createElement("div");
+  panel.className="chat-panel";
+  panel.innerHTML=`
+    <div class="chat-head">
+      <span class="disp" style="font-size:17px">Smack Talk 🔥</span>
+      <span style="cursor:pointer;font-size:20px;font-weight:700" id="chatClose">✕</span>
+    </div>
+    <div class="chat-msgs" id="chatMsgs">
+      ${chatLog.length?chatLog.map(m=>m.system
+        ? `<div class="chat-msg" style="background:#0c282d;border:1.5px solid #1f5a60;border-radius:10px;padding:5px 9px;font-size:13px;color:#9fd4cd;font-weight:600">${esc(m.text)}</div>`
+        : `<div class="chat-msg ${m.mine?'mine':''}"><b>${esc(m.name)}:</b> ${esc(m.text)}</div>`).join(""):'<div class="muted small" style="text-align:center;margin-top:20px">No messages yet. Talk some smack!</div>'}
+    </div>
+    <div class="chat-quick">
+      ${QUICK_PHRASES.map(p=>`<button data-q="${esc(p)}">${p}</button>`).join("")}
+    </div>
+    <div class="chat-inrow">
+      <input id="chatInput" maxlength="140" placeholder="Type a message…" autocomplete="off" />
+      <button class="tbtn teal" id="chatSend" style="padding:9px 16px">Send</button>
+    </div>`;
+  document.body.appendChild(panel);
+  const box=panel.querySelector("#chatMsgs"); box.scrollTop=box.scrollHeight;
+  panel.querySelector("#chatClose").onclick=toggleChat;
+  panel.querySelectorAll(".chat-quick button").forEach(b=>b.onclick=()=>sendChat(b.dataset.q));
+  const input=panel.querySelector("#chatInput");
+  const doSend=()=>{ sendChat(input.value); input.value=""; input.focus(); };
+  panel.querySelector("#chatSend").onclick=doSend;
+  input.addEventListener("keydown",e=>{ if(e.key==="Enter"){ e.preventDefault(); doSend(); } });
+}
+function esc(s){ return (s||"").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;"); }
+
+function reset(){ screen="home"; lobby=null; G=null; myCode=null; pickerState=null; chatLog=[]; chatOpen=false; chatUnread=0; history.replaceState({},"", location.pathname); render(); }
+
+// Clean exit after a finished game: leave the room, drop the ?room= param, and
+// hard-reload so the socket reconnects fresh. Reliable regardless of game state.
+window._goHome=()=>{ try{ socket.emit("leaveRoom"); }catch(e){} clearSession(); window.location.href = window.location.origin + window.location.pathname; };
 
 /* ============ actions ============ */
-function createRoom(){ if(!me.name) return toast("Enter your name first."); localStorage.setItem("pd_name",me.name); socket.emit("createRoom",{name:me.name},(r)=>{ if(r&&r.ok){ myCode=r.code; history.replaceState({},"","?room="+r.code);} else ack(r); }); }
-function joinRoom(code){ if(!me.name) return toast("Enter your name first."); localStorage.setItem("pd_name",me.name); socket.emit("joinRoom",{code,name:me.name},(r)=>{ if(r&&r.ok){ myCode=r.code; history.replaceState({},"","?room="+r.code);} else ack(r); }); }
+function saveSession(code, token){ try{ localStorage.setItem("pd_session", JSON.stringify({code,token,ts:Date.now()})); }catch(e){} }
+function clearSession(){ try{ localStorage.removeItem("pd_session"); }catch(e){} }
+function loadSession(){ try{ const s=JSON.parse(localStorage.getItem("pd_session")||"null"); if(s && Date.now()-s.ts < 1000*60*30) return s; }catch(e){} return null; }
+
+function createRoom(){ if(!me.name) return toast("Enter your name first."); localStorage.setItem("pd_name",me.name); socket.emit("createRoom",{name:me.name},(r)=>{ if(r&&r.ok){ myCode=r.code; saveSession(r.code,r.token); history.replaceState({},"","?room="+r.code);} else ack(r); }); }
+function joinRoom(code){ if(!me.name) return toast("Enter your name first."); localStorage.setItem("pd_name",me.name); socket.emit("joinRoom",{code,name:me.name},(r)=>{ if(r&&r.ok){ myCode=r.code; saveSession(r.code,r.token); history.replaceState({},"","?room="+r.code);} else ack(r); }); }
 const addBot=()=>socket.emit("addBot",{},ack);
 const removeSeat=i=>socket.emit("removeSeat",{index:i},ack);
 const startGame=()=>socket.emit("startGame",{},ack);
@@ -222,9 +323,10 @@ const endTurn=()=>socket.emit("endTurn",{},ack);
 
 /* ============ rendering ============ */
 function render(){
-  if(screen==="home") return renderHome();
-  if(screen==="lobby") return renderLobby();
-  if(screen==="game") return renderGame();
+  if(screen==="home") renderHome();
+  else if(screen==="lobby") renderLobby();
+  else if(screen==="game") renderGame();
+  renderChat();
 }
 
 /* ---- HOME ---- */
@@ -290,7 +392,7 @@ function renderLobby(){
    </div>`;
   window._copy=(txt)=>{navigator.clipboard?.writeText(txt).then(()=>toast("Copied!"),()=>toast(txt));};
   window._addbot=addBot; window._remove=removeSeat; window._start=startGame;
-  window._leave=()=>{socket.emit("leaveRoom");reset();};
+  window._leave=()=>{socket.emit("leaveRoom");clearSession();reset();};
 }
 
 /* ---- GAME ---- */
@@ -426,9 +528,8 @@ function renderInter(){
       <div style="font-size:54px">🏆</div>
       <div class="disp" style="font-size:30px;margin:6px 0">${w.name} WINS!</div>
       <div class="row" style="justify-content:center;margin:8px 0">${setChips(w)}</div>
-      <button class="tbtn coral disp" style="font-size:18px" onclick="window._home()">BACK TO LOBBY</button>
+      <button class="tbtn coral disp" style="font-size:18px" onclick="window._goHome()">BACK TO HOME</button>
     </div>`);
-    window._home=()=>{socket.emit("leaveRoom");reset();};
     return;
   }
   const it=G.inter; if(!it) return;
