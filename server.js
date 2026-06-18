@@ -7,7 +7,7 @@ import { fileURLToPath } from "url";
 import { dirname, join } from "path";
 import {
   createGame, viewFor, step, endTurn, advance, botStep, checkWin,
-  removeHand, placeProp, draw, log, announce, rentFor, propsIn, isFull, fullColors,
+  removeHand, placeProp, draw, log, announce, transfer, rentFor, propsIn, isFull, fullColors,
   bldsIn, payAssets, transferAssets, bankTotal, SETS, ORDER, ACT,
 } from "./engine.js";
 
@@ -31,6 +31,7 @@ function roomPublic(room) {
     started: room.started,
     hostSid: room.hostSid,
     botLevel: room.botLevel || "medium",
+    locked: !!room.password,
     seats: room.seats.map((s) => ({ name: s.name, isBot: s.isBot, connected: !!s.sid || s.isBot, ready: s.ready })),
   };
 }
@@ -107,12 +108,14 @@ function isCurrentPlayer(room, sid) {
 io.on("connection", (socket) => {
   socket.data.code = null;
 
-  socket.on("createRoom", ({ name }, cb) => {
+  socket.on("createRoom", ({ name, password }, cb) => {
     let code = code4();
     while (rooms.has(code)) code = code4();
     const token = makeToken();
+    const pw = (password || "").toString().slice(0, 24).trim();
     const room = {
       code, hostSid: socket.id, started: false,
+      password: pw || null,
       seats: [{ name: (name || "Host").slice(0, 16), isBot: false, sid: socket.id, ready: true, token }],
       game: null,
       lastActivity: Date.now(),
@@ -125,11 +128,15 @@ io.on("connection", (socket) => {
     broadcastLobby(room);
   });
 
-  socket.on("joinRoom", ({ code, name }, cb) => {
+  socket.on("joinRoom", ({ code, name, password }, cb) => {
     code = (code || "").toUpperCase().trim();
     const room = rooms.get(code);
     if (!room) return cb?.({ ok: false, error: "Room not found." });
     if (room.started) return cb?.({ ok: false, error: "That game already started." });
+    if (room.password) {
+      const given = (password || "").toString().trim();
+      if (given !== room.password) return cb?.({ ok: false, error: "Wrong password.", needPassword: true });
+    }
     const humanSeats = room.seats.filter((s) => !s.isBot).length;
     if (humanSeats >= 5) return cb?.({ ok: false, error: "Room is full (5 players max)." });
     const token = makeToken();
@@ -139,6 +146,13 @@ io.on("connection", (socket) => {
     socket.data.token = token;
     cb?.({ ok: true, code, token });
     broadcastLobby(room);
+  });
+
+  // Lightweight check so the client knows whether to prompt for a password.
+  socket.on("roomNeedsPassword", ({ code }, cb) => {
+    code = (code || "").toUpperCase().trim();
+    const room = rooms.get(code);
+    cb?.({ exists: !!room, needPassword: !!(room && room.password), started: !!(room && room.started) });
   });
 
   // Rejoin an in-progress (or lobby) room after a disconnect/reload using a saved token.
@@ -221,7 +235,21 @@ io.on("connection", (socket) => {
     cb?.({ ok: true });
   });
 
-  /* ---------------- gameplay actions (all server-validated) ---------------- */
+  // Rematch: host restarts the same room (same seats) with a fresh deck after a game.
+  socket.on("rematch", (_, cb) => {
+    const room = rooms.get(socket.data.code);
+    if (!room || !room.game) return;
+    if (socket.id !== room.hostSid) return cb?.({ ok: false, error: "Only the host can start a rematch." });
+    if (room.game.winner == null) return cb?.({ ok: false, error: "Finish this game first." });
+    if (room.seats.length < 2) return cb?.({ ok: false, error: "Need at least 2 players." });
+    room.game = createGame(room.seats.map((s) => ({ name: s.name, isBot: s.isBot, sid: s.sid })), { botLevel: room.botLevel || "medium" });
+    room.seats.forEach((s, i) => { room.game.players[i].sid = s.sid; room.game.players[i].token = s.token || null; });
+    io.to(room.code).emit("started");
+    io.to(room.code).emit("chat", { name: "📣 PLAY-BY-PLAY", text: "🔄 New game — good luck!", ts: Date.now(), system: true });
+    pushGameViews(room);
+    pumpBots(room);
+    cb?.({ ok: true });
+  });
   function withTurn(handler) {
     return (payload, cb) => {
       const room = rooms.get(socket.data.code);
@@ -387,6 +415,7 @@ io.on("connection", (socket) => {
     const paid = picks.reduce((s, a) => s + a.card.value, 0);
     transferAssets(g, g.inter.payerIdx, g.pend.src, picks);
     log(g, `💸 ${payer.name} pays ${g.players[g.pend.src].name} $${paid}M.`);
+    transfer(g, { fromIdx: g.inter.payerIdx, toIdx: g.pend.src, dir: "money", label: `$${paid}M` });
     g.pend.queue.shift(); g.pend.jsn = null; g.inter = null;
     checkWin(g); step(g);
     pushGameViews(room); pumpBots(room);
@@ -423,6 +452,22 @@ io.on("connection", (socket) => {
     const seat = room.seats.find((s) => s.sid === socket.id);
     if (seat) name = seat.name;
     io.to(room.code).emit("chat", { name, text: msg, ts: now });
+  });
+
+  // Emote: a quick reaction that pops above the sender's seat for everyone.
+  socket.on("emote", ({ emote }, cb) => {
+    const room = rooms.get(socket.data.code);
+    if (!room || !room.started) return;
+    const e = (emote || "").toString().slice(0, 8);
+    if (!["😂","🔥","👑","💀","🍹","🤡","😎","😱","🎉","🫡"].includes(e)) return;
+    const now = Date.now();
+    socket.data.emoteTimes = (socket.data.emoteTimes || []).filter((t) => now - t < 3000);
+    if (socket.data.emoteTimes.length >= 4) return; // anti-spam
+    socket.data.emoteTimes.push(now);
+    const seatIdx = room.seats.findIndex((s) => s.sid === socket.id && !s.isBot);
+    if (seatIdx < 0) return;
+    io.to(room.code).emit("emote", { seat: seatIdx, emote: e, ts: now });
+    cb?.({ ok: true });
   });
 
   socket.on("leaveRoom", () => handleLeave(socket));

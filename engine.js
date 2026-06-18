@@ -30,6 +30,28 @@ export const ACT = {
 
 export const BOT_NAMES = ["Bot Biggie Fudge", "Bot Cheeto", "Bot Smitty", "Bot Nips", "Bot Lil' Dawg", "Bot Hambino", "Bot Slushy"];
 
+// South Florida / 954 flavor quips, occasionally dropped into the log for vibe.
+export const QUIPS = [
+  "954 'til I die. 🌴",
+  "Straight outta Pompano.",
+  "Meet me at the Fisher Pier. 🎣",
+  "This one's for the Quiet Waters crew.",
+  "No cap, all sets.",
+  "Brightline to the bag. 🚄",
+  "Sea Tow can't save you now.",
+  "Beach day, deal day. ☀️",
+  "Cheetah's regulars know.",
+  "Flanigans dollars only. 🍤",
+  "I-95 traffic got nothing on this.",
+  "Sawgrass-level moves.",
+  "That's a Dania Beach special.",
+  "Lock in like a Sawgrass Sunday.",
+  "Hurricane season? More like winning season. 🌀",
+];
+export function maybeQuip(g, name) {
+  if (Math.random() < 0.12) log(g, `💬 ${name}: ${QUIPS[Math.floor(Math.random() * QUIPS.length)]}`);
+}
+
 let UID = 1;
 const nid = () => UID++;
 
@@ -95,6 +117,10 @@ export function payAssets(p) {
 export function log(g, msg) {
   g.log.unshift(msg);
   if (g.log.length > 60) g.log.pop();
+  // Collect substantive action lines for the end-of-turn recap.
+  if (g.turnActions && !/—.*turn —|reshuffled|discards down|^💬/.test(msg)) {
+    g.turnActions.push(msg);
+  }
 }
 
 // Structured announcement for the on-screen action banner.
@@ -108,6 +134,18 @@ export function announce(g, { kind, actor, target, impact, big }) {
     target: target != null ? g.players[target]?.name : null,
     impact: impact || "",
     big: !!big,
+  };
+}
+
+// Marks an asset transfer for the client to animate (from one player to another).
+// dir: "money" or "property". label is a short description.
+export function transfer(g, { fromIdx, toIdx, dir, label }) {
+  g.transferSeq = (g.transferSeq || 0) + 1;
+  g.transfer = {
+    seq: g.transferSeq,
+    from: fromIdx, to: toIdx,
+    fromName: g.players[fromIdx]?.name, toName: g.players[toIdx]?.name,
+    dir, label: label || "",
   };
 }
 export function draw(g, idx, n) {
@@ -208,6 +246,7 @@ export function step(g) {
         if (!sp.props[col]) sp.props[col] = [];
         sp.props[col].push(card);
         log(g, `🕶️ ${sp.name} steals ${cardLabel(card)} from ${tp.name}.`);
+        transfer(g, { fromIdx: t, toIdx: ef.src, dir: "property", label: cardLabel(card) });
       }
     } else if (ef.type === "forced") {
       const tp = g.players[t], sp = g.players[ef.src];
@@ -227,6 +266,7 @@ export function step(g) {
         if (!tp.props[mc]) tp.props[mc] = [];
         tp.props[mc].push(myCard);
         log(g, `🔁 ${sp.name} forces a trade with ${tp.name}.`);
+        transfer(g, { fromIdx: t, toIdx: ef.src, dir: "property", label: cardLabel(theirCard) });
       }
     } else if (ef.type === "break") {
       const tp = g.players[t], sp = g.players[ef.src];
@@ -236,6 +276,7 @@ export function step(g) {
         if (!sp.props[ef.color]) sp.props[ef.color] = [];
         sp.props[ef.color] = sp.props[ef.color].concat(setCards);
         log(g, `💥 ${sp.name} breaks ${tp.name}'s ${SETS[ef.color].label} set!`);
+        transfer(g, { fromIdx: t, toIdx: ef.src, dir: "property", label: `${SETS[ef.color].label} set` });
       }
     } else {
       const payer = g.players[t];
@@ -247,6 +288,7 @@ export function step(g) {
         const paid = picks.reduce((s, a) => s + a.card.value, 0);
         transferAssets(g, t, ef.src, picks);
         log(g, `💸 ${payer.name} pays ${g.players[ef.src].name} $${paid}M.`);
+        transfer(g, { fromIdx: t, toIdx: ef.src, dir: "money", label: `$${paid}M` });
       } else {
         g.inter = { kind: "pay", payerIdx: t, amount: ef.amount };
         break;
@@ -260,10 +302,20 @@ export function step(g) {
 
 /* ---------------- turn flow ---------------- */
 export function advance(g) {
+  // Build a recap of the turn that just ended (the lines logged since it began).
+  if (g.turnActorName != null) {
+    const actions = (g.turnActions || []).filter(Boolean);
+    if (actions.length) {
+      g.recapSeq = (g.recapSeq || 0) + 1;
+      g.recap = { seq: g.recapSeq, actor: g.turnActorName, lines: actions.slice(0, 6) };
+    }
+  }
   g.cur = (g.cur + 1) % g.players.length;
   g.plays = 3;
   const p = g.players[g.cur];
   draw(g, g.cur, p.hand.length === 0 ? 5 : 2);
+  g.turnActorName = p.name;
+  g.turnActions = [];
   log(g, `— ${p.name}'s turn —`);
 }
 export function endTurn(g) {
@@ -306,14 +358,37 @@ function botPay(p, amt) {
 }
 
 // One bot move per call. Returns true if it did something (caller loops with delay).
+// Difficulty tuning. fumbleChance = how often the bot makes a deliberately weak
+// play; aggression = how willing it is to use attack cards (deal breaker, sly, etc).
+function botParams(g) {
+  switch (g.botLevel) {
+    case "easy":   return { fumble: 0.45, aggression: 0.3 };
+    case "hard":   return { fumble: 0.0,  aggression: 1.0 };
+    default:       return { fumble: 0.18, aggression: 0.75 }; // medium
+  }
+}
+
 export function botStep(g) {
   const i = g.cur, p = g.players[i];
   if (g.winner != null || g.inter) return false;
   if (g.plays <= 0) { endTurn(g); return true; }
   const others = g.players.map((_, x) => x).filter((x) => x !== i);
+  const { fumble, aggression } = botParams(g);
+
+  // Fumble: occasionally an easy/medium bot just banks a card instead of playing
+  // optimally, making it beatable and less robotic.
+  if (Math.random() < fumble) {
+    const bankable = p.hand.filter((x) => x.kind === "money" || (x.kind === "action" && x.action !== "justsayno"));
+    if (bankable.length) {
+      const c = bankable[Math.floor(Math.random() * bankable.length)];
+      removeHand(p, c.id); p.bank.push(c); g.plays--;
+      log(g, `${p.name} banks ${c.kind === "money" ? "$" + c.value + "M" : ACT[c.action].name}.`);
+      return true;
+    }
+  }
 
   let c = p.hand.find((x) => x.action === "passgo");
-  if (c) { removeHand(p, c.id); g.discard.push(c); draw(g, i, 2); g.plays--; log(g, `${p.name} plays Pass Go.`); return true; }
+  if (c) { removeHand(p, c.id); g.discard.push(c); draw(g, i, 2); g.plays--; log(g, `${p.name} plays Pass Go.`); announce(g, { kind: "passgo", actor: i, impact: "Draws 2 cards" }); return true; }
 
   const propsHand = p.hand.filter((x) => x.kind === "prop").sort((a, b) => {
     const need = (col) => SETS[col].size - propsIn(p, col).length;
@@ -332,7 +407,7 @@ export function botStep(g) {
     log(g, `${p.name} plays a wild as ${SETS[col].label}.`); checkWin(g); return true;
   }
 
-  c = p.hand.find((x) => x.action === "dealbreaker");
+  c = (Math.random() < aggression) ? p.hand.find((x) => x.action === "dealbreaker") : null;
   if (c) {
     let best = null;
     others.forEach((o) => fullColors(g.players[o]).forEach((col) => {
@@ -368,7 +443,7 @@ export function botStep(g) {
     step(g); return true;
   }
 
-  c = p.hand.find((x) => x.action === "slydeal");
+  c = (Math.random() < aggression) ? p.hand.find((x) => x.action === "slydeal") : null;
   if (c) {
     let best = null;
     others.forEach((o) => {
@@ -391,7 +466,7 @@ export function botStep(g) {
     }
   }
 
-  c = p.hand.find((x) => x.action === "debtcollector");
+  c = (Math.random() < aggression) ? p.hand.find((x) => x.action === "debtcollector") : null;
   if (c) {
     const richest = others.sort((a, b) => bankTotal(g.players[b]) - bankTotal(g.players[a]))[0];
     if (bankTotal(g.players[richest]) >= 3) {
@@ -403,7 +478,7 @@ export function botStep(g) {
     }
   }
 
-  c = p.hand.find((x) => x.action === "birthday");
+  c = (Math.random() < aggression) ? p.hand.find((x) => x.action === "birthday") : null;
   if (c && others.filter((o) => bankTotal(g.players[o]) > 0).length >= 2) {
     removeHand(p, c.id); g.discard.push(c); g.plays--;
     log(g, `🎂 ${p.name} declares it's their birthday!`);
@@ -435,12 +510,13 @@ export function botStep(g) {
     removeHand(p, c.id); p.bank.push(c); g.plays--;
     log(g, `${p.name} banks ${ACT[c.action].name}.`); return true;
   }
+  maybeQuip(g, p.name);
   endTurn(g); return true;
 }
 
 /* ---------------- game creation ---------------- */
-export function createGame(seats) {
-  // seats: [{ name, isBot, sid }]
+export function createGame(seats, opts = {}) {
+  // seats: [{ name, isBot, sid }]; opts: { botLevel }
   UID = 1;
   const botPool = shuffle(BOT_NAMES);
   let bc = 0;
@@ -451,9 +527,12 @@ export function createGame(seats) {
     connected: !s.isBot,
     hand: [], bank: [], props: {},
   }));
-  const g = { players, deck: buildDeck(), discard: [], cur: 0, plays: 3, log: [], pend: null, inter: null, winner: null };
+  const g = { players, deck: buildDeck(), discard: [], cur: 0, plays: 3, log: [], pend: null, inter: null, winner: null,
+    botLevel: ["easy", "medium", "hard"].includes(opts.botLevel) ? opts.botLevel : "medium" };
   players.forEach((_, i) => draw(g, i, 5));
   draw(g, 0, 2);
+  g.turnActorName = players[0].name;
+  g.turnActions = [];
   log(g, `— ${players[0].name}'s turn —`);
   return g;
 }
@@ -469,6 +548,8 @@ export function viewFor(g, playerIdx) {
     discardCount: g.discard.length,
     log: g.log.slice(0, 14),
     announce: g.announce || null,
+    recap: g.recap || null,
+    transfer: g.transfer || null,
     winner: g.winner,
     inter: g.inter,
     pend: g.pend ? { type: g.pend.type, src: g.pend.src, amount: g.pend.amount || 0, target: g.pend.queue?.[0] } : null,
