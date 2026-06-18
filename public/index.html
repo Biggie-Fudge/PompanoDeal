@@ -360,6 +360,8 @@ let chatLog=[];        // {name,text,ts,mine}
 let chatOpen=false;
 let chatUnread=0;
 const QUICK_PHRASES=["😂","🔥","👑","💀","🍹","Booyah!","Nice try 😏","You're toast!","Pay up! 💸","No mercy","Snooze you lose","🤡"];
+const QUICK_PHRASES_ADULT=["🖕","😈","Get wrecked","Pay up, scrub 💸","Cry about it 😭","Skill issue","Stay mad","Womp womp 🤡","Get bodied 💀","Easy money 🤑","Sit down","Cooked 🥵"];
+function currentQuickPhrases(){ return (G && G.adultMode) ? QUICK_PHRASES_ADULT : QUICK_PHRASES; }
 socket.on("chat",(m)=>{
   chatLog.push({...m, mine: !m.system && m.name===me.name});
   if(chatLog.length>120) chatLog.shift();
@@ -371,7 +373,9 @@ function sendChat(text){ const t=(text||"").trim(); if(!t) return; socket.emit("
 function toggleChat(){ chatOpen=!chatOpen; if(chatOpen) chatUnread=0; renderChat(); if(chatOpen){ const box=document.getElementById("chatMsgs"); if(box) setTimeout(()=>box.scrollTop=box.scrollHeight,30); } }
 
 /* ============ emotes ============ */
-const EMOTES = ["😂","🔥","👑","💀","🍹","🤡","😎","😱","🎉","🫡"];
+const EMOTES_PG = ["😂","🔥","👑","💀","🍹","🤡","😎","😱","🎉","🫡"];
+const EMOTES_ADULT = ["🖕","🍑","🍆","💦","🥵","😈","🤬","🍌","👅","🥴"];
+function currentEmotes(){ return (G && G.adultMode) ? EMOTES_PG.concat(EMOTES_ADULT) : EMOTES_PG; }
 function sendEmote(e){ socket.emit("emote",{emote:e},()=>{}); }
 socket.on("emote",(m)=>{
   if(soundOn) SFX.coin();
@@ -415,7 +419,7 @@ function renderChat(){
         : `<div class="chat-msg ${m.mine?'mine':''}"><b>${esc(m.name)}:</b> ${esc(m.text)}</div>`).join(""):'<div class="muted small" style="text-align:center;margin-top:20px">No messages yet. Talk some smack!</div>'}
     </div>
     <div class="chat-quick">
-      ${QUICK_PHRASES.map(p=>`<button data-q="${esc(p)}">${p}</button>`).join("")}
+      ${currentQuickPhrases().map(p=>`<button data-q="${esc(p)}">${p}</button>`).join("")}
     </div>
     <div class="chat-inrow">
       <input id="chatInput" maxlength="140" placeholder="Type a message…" autocomplete="off" />
@@ -547,6 +551,14 @@ function renderLobby(){
           </div>
         </div>` : (lobby.seats.some(s=>s.isBot) ? `<div class="muted small" style="text-align:center;margin-top:8px">Bot difficulty: <b style="text-transform:capitalize">${lobby.botLevel||'medium'}</b></div>` : '')}
       ${isHost?`
+        <div style="margin-top:10px">
+          <div class="muted small" style="text-transform:uppercase;letter-spacing:1.5px;margin-bottom:6px">🌶️ Adult mode <span style="font-weight:400;text-transform:none">(crude emotes & trash talk)</span></div>
+          <div class="row" style="gap:6px">
+            <button class="tbtn" style="flex:1;background:${!lobby.adultMode?'var(--teal)':'#1c474d'}" data-adult="off">Off</button>
+            <button class="tbtn" style="flex:1;background:${lobby.adultMode?'var(--coral)':'#1c474d'}" data-adult="on">🌶️ On</button>
+          </div>
+        </div>` : (lobby.adultMode ? `<div class="muted small" style="text-align:center;margin-top:8px">🌶️ Adult mode is <b>ON</b></div>` : '')}
+      ${isHost?`
         <button class="tbtn coral" style="width:100%;margin-top:10px;font-family:var(--disp);font-size:18px" ${lobby.seats.length<2?'disabled':''} onclick="window._start()">${lobby.seats.length<2?'WAITING FOR PLAYERS…':'START GAME'}</button>
       `:`<p class="muted" style="text-align:center;margin-top:10px">Waiting for the host to start…</p>`}
       <button class="tbtn slate small" style="width:100%;margin-top:8px" onclick="window._leave()">Leave room</button>
@@ -555,6 +567,7 @@ function renderLobby(){
   window._copy=(txt)=>{navigator.clipboard?.writeText(txt).then(()=>toast("Copied!"),()=>toast(txt));};
   window._addbot=addBot; window._remove=removeSeat; window._start=startGame;
   document.querySelectorAll("[data-lv]").forEach(b=>b.onclick=()=>socket.emit("setBotLevel",{level:b.dataset.lv},ack));
+  document.querySelectorAll("[data-adult]").forEach(b=>b.onclick=()=>socket.emit("setAdultMode",{on:b.dataset.adult==="on"},ack));
   window._leave=()=>{socket.emit("leaveRoom");clearSession();reset();};
 }
 
@@ -655,7 +668,7 @@ function renderGame(){
       </div>
       <div class="hand${handZoomed?' zoomed':''}">${(my.hand||[]).map(c=>cardHTML(c,{click:myTurn&&G.plays>0,asColor:c.kind==="wild"?c.color:null})).join("")}</div>
       ${(!myTurn&&G.winner==null&&!G.inter)?`<p class="muted small" style="margin-top:6px">Waiting for ${cur.name}…</p>`:''}
-      <div class="emote-bar">${EMOTES.map(e=>`<button data-emote="${e}">${e}</button>`).join("")}</div>
+      <div class="emote-bar">${currentEmotes().map(e=>`<button data-emote="${e}">${e}</button>`).join("")}</div>
     </div>
   `;
   window._end=endTurn;
