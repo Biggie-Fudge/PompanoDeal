@@ -4,6 +4,14 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="robots" content="noindex, nofollow" />
+<meta name="theme-color" content="#00A19B" />
+<meta name="mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+<meta name="apple-mobile-web-app-title" content="Pompano Deal" />
+<link rel="manifest" href="manifest.webmanifest" />
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
+<link rel="icon" type="image/png" href="icons/icon-192.png" />
 <title>Pompano Deal — Online</title>
 <script src="/socket.io/socket.io.js"></script>
 <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&family=Luckiest+Guy&display=swap" rel="stylesheet" />
@@ -15,6 +23,8 @@
   }
   *{box-sizing:border-box}
   html,body{margin:0;background:radial-gradient(1100px 650px at 50% -10%, #2c948c, #0c2b2f);min-height:100vh;font-family:var(--font);color:#e8f0ef;-webkit-tap-highlight-color:transparent}
+  body.nightpompano{background:radial-gradient(1100px 650px at 50% -10%, #16302f, #05100f)}
+  body.nightpompano .panel,body.nightpompano [data-seat]{filter:brightness(.82)}
   .wrap{max-width:1000px;margin:0 auto;padding:16px;padding-top:max(16px,env(safe-area-inset-top));padding-bottom:max(16px,env(safe-area-inset-bottom))}
   .disp{font-family:var(--disp);letter-spacing:.5px}
   .tbtn{border:2.5px solid rgba(7,20,22,.55);box-shadow:0 3px 0 rgba(7,20,22,.45);border-radius:14px;cursor:pointer;font-family:var(--font);font-weight:700;padding:11px 18px;font-size:15px;color:#fff;transition:transform .08s}
@@ -37,6 +47,18 @@
   .announce-big{animation:slamIn .5s cubic-bezier(.2,1.2,.3,1) both}
   .announce-shake{animation:shake .5s ease 0.45s}
   .confetti-pc{position:absolute;width:10px;height:14px;border-radius:2px;top:0;animation:confetti 1.4s linear forwards}
+  @keyframes flyTransfer{0%{transform:translate(0,0) scale(1);opacity:0}15%{opacity:1}100%{transform:translate(var(--dx),var(--dy)) scale(.5);opacity:0}}
+  @keyframes recapIn{0%{transform:translateY(24px) scale(.92);opacity:0}100%{transform:translateY(0) scale(1);opacity:1}}
+  @keyframes recapOut{0%{opacity:1}100%{transform:translateY(-10px);opacity:0}}
+  @keyframes cardLift{0%{transform:translateY(0) scale(1);opacity:1}100%{transform:translateY(-40px) scale(.6);opacity:0}}
+  .card-lift{animation:cardLift .35s ease forwards;pointer-events:none}
+  .transfer-chip{position:fixed;z-index:75;padding:8px 14px;border-radius:14px;font-weight:700;font-size:15px;color:#fff;border:2.5px solid var(--outline);box-shadow:0 3px 0 rgba(0,0,0,.4);animation:flyTransfer 1.1s cubic-bezier(.3,.6,.4,1) forwards;pointer-events:none}
+  .recap-pop{position:fixed;left:50%;top:64px;transform:translateX(-50%);z-index:64;background:#10373e;border:3px solid var(--gold);border-radius:18px;box-shadow:0 6px 0 rgba(0,0,0,.4);padding:12px 16px;max-width:340px;width:calc(100vw - 32px);animation:recapIn .3s ease both}
+  @keyframes emotePop{0%{transform:translateY(0) scale(.4);opacity:0}20%{transform:translateY(-10px) scale(1.25);opacity:1}70%{transform:translateY(-30px) scale(1);opacity:1}100%{transform:translateY(-54px) scale(.9);opacity:0}}
+  .emote-pop{position:fixed;z-index:72;font-size:40px;pointer-events:none;animation:emotePop 1.8s ease-out forwards;text-shadow:0 2px 6px rgba(0,0,0,.5)}
+  .emote-bar{display:flex;gap:6px;flex-wrap:wrap;justify-content:center;margin-top:8px}
+  .emote-bar button{font-size:20px;background:#1c474d;border:2px solid rgba(7,20,22,.5);box-shadow:0 2px 0 rgba(7,20,22,.45);border-radius:12px;padding:5px 9px;cursor:pointer}
+  .emote-bar button:active{transform:scale(.9)}
   .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
   .card{position:relative;background:var(--face);color:#26303a;border:3px solid var(--outline);border-radius:14px;box-shadow:3px 4px 0 rgba(10,20,24,.5);flex-shrink:0;overflow:visible}
   .coin{position:absolute;bottom:-5px;right:-5px;display:flex;align-items:center;justify-content:center;border-radius:50%;background:radial-gradient(circle at 35% 30%,#ffe98f,var(--gold));border:2.5px solid var(--goldd);color:#7a4d00;box-shadow:0 2px 0 rgba(0,0,0,.35);font-weight:700}
@@ -46,6 +68,8 @@
   .muted{color:#8fc7c1;font-weight:600} .gold{color:var(--gold)} .small{font-size:12px}
   .log{background:#0c282d;border:2.5px solid #173f44;border-radius:16px;padding:10px 12px;font-size:12px;color:#9fd4cd;max-height:96px;overflow-y:auto;font-weight:500}
   .hand{display:flex;gap:10px;overflow-x:auto;padding:6px 2px 8px}
+  .hand.zoomed{flex-wrap:wrap;overflow-x:visible;justify-content:center;gap:14px;padding:10px 2px}
+  .hand.zoomed .card{transform:scale(1.18);transform-origin:center bottom;margin:6px 8px}
   .toast{position:fixed;left:50%;top:18px;transform:translateX(-50%);background:#10373e;border:2.5px solid var(--coral);color:#fff;padding:10px 16px;border-radius:14px;font-weight:600;z-index:80;box-shadow:0 4px 0 rgba(0,0,0,.35)}
   a.link{color:var(--teal);font-weight:700}
   /* chat */
@@ -149,6 +173,40 @@ function mascotSVG(size, mood){
 /* ============ action announcement overlay ============ */
 let lastAnnounceSeq = 0;
 const REACTIONS = ["toast","smug","toast","smug","shock"];
+function showRecap(r){
+  // brief auto-dismissing summary of the turn that just ended
+  document.querySelectorAll(".recap-pop").forEach(n=>n.remove());
+  const lines = (r.lines||[]).map(l=>`<div style="font-size:13px;color:#cfe2df;margin-top:2px">${esc(l)}</div>`).join("");
+  const d=document.createElement("div");
+  d.className="recap-pop";
+  d.innerHTML=`<div style="font-weight:700;color:var(--gold);font-size:13px;letter-spacing:.5px">📋 ${esc(r.actor)}'s turn</div>${lines||'<div class="muted small">passed</div>'}`;
+  document.body.appendChild(d);
+  setTimeout(()=>{ d.style.animation="recapOut .3s ease forwards"; setTimeout(()=>d.remove(),300); }, 3200);
+  d.onclick=()=>d.remove();
+}
+function showTransfer(t){
+  // animate a labeled chip flying from the giver's area to the receiver's
+  const fromEl = document.querySelector(`[data-seat="${t.from}"]`) || document.querySelector('.hand');
+  const toEl = document.querySelector(`[data-seat="${t.to}"]`) || document.querySelector('.hand');
+  const colorBg = t.dir==="money" ? "radial-gradient(circle at 35% 30%,#ffe98f,var(--gold))" : "var(--coral)";
+  const textColor = t.dir==="money" ? "#7a4d00" : "#fff";
+  const startRect = fromEl ? fromEl.getBoundingClientRect() : {left:window.innerWidth/2,top:window.innerHeight/2,width:0,height:0};
+  const endRect = toEl ? toEl.getBoundingClientRect() : startRect;
+  const sx = startRect.left + startRect.width/2;
+  const sy = startRect.top + startRect.height/2;
+  const ex = endRect.left + endRect.width/2;
+  const ey = endRect.top + endRect.height/2;
+  const chip=document.createElement("div");
+  chip.className="transfer-chip";
+  chip.style.left = sx+"px"; chip.style.top = sy+"px";
+  chip.style.setProperty("--dx", (ex-sx)+"px");
+  chip.style.setProperty("--dy", (ey-sy)+"px");
+  chip.style.background=colorBg; chip.style.color=textColor;
+  chip.style.transform="translate(-50%,-50%)";
+  chip.textContent = (t.dir==="money"?"💸 ":"🎴 ") + t.label;
+  document.body.appendChild(chip);
+  setTimeout(()=>chip.remove(), 1200);
+}
 function showAnnounce(a){
   // build the action card visual from the action key
   const isAction = ACT[a.kind] !== undefined;
@@ -198,7 +256,21 @@ function showAnnounce(a){
 function maybeAnnounce(v){
   if(v && v.announce && v.announce.seq && v.announce.seq>lastAnnounceSeq){
     lastAnnounceSeq=v.announce.seq;
+    sfxForAnnounce(v.announce.kind);
     showAnnounce(v.announce);
+  }
+}
+function maybeRecap(v){
+  if(v && v.recap && v.recap.seq && v.recap.seq>lastRecapSeq){
+    lastRecapSeq=v.recap.seq;
+    showRecap(v.recap);
+  }
+}
+function maybeTransfer(v){
+  if(v && v.transfer && v.transfer.seq && v.transfer.seq>lastTransferSeq){
+    lastTransferSeq=v.transfer.seq;
+    if(v.transfer.dir==="money") SFX.coin(); else SFX.steal();
+    showTransfer(v.transfer);
   }
 }
 
@@ -210,6 +282,44 @@ let lobby = null;              // room public state
 let G = null;                  // latest game view
 let myCode = null;
 let pickerState = null;        // local UI flow for multi-step actions
+let handZoomed = (typeof window!=="undefined" && window.innerWidth < 560); // bigger cards by default on phones
+let lastRecapSeq = 0, lastTransferSeq = 0;
+let soundOn = (()=>{ try{ return localStorage.getItem("pd_mute")!=="1"; }catch(e){ return true; } })();
+let darkMode = (()=>{ try{ return localStorage.getItem("pd_dark")==="1"; }catch(e){ return false; } })();
+
+/* ============ sound effects (Web Audio, no files) ============ */
+let _actx=null;
+function actx(){ if(!_actx){ try{ _actx=new (window.AudioContext||window.webkitAudioContext)(); }catch(e){} } return _actx; }
+function beep(freq, dur, type, vol, when){
+  if(!soundOn) return;
+  const ac=actx(); if(!ac) return;
+  try{
+    const t=ac.currentTime+(when||0);
+    const o=ac.createOscillator(), g=ac.createGain();
+    o.type=type||"sine"; o.frequency.value=freq;
+    g.gain.setValueAtTime(0.0001,t);
+    g.gain.exponentialRampToValueAtTime(vol||0.15,t+0.01);
+    g.gain.exponentialRampToValueAtTime(0.0001,t+(dur||0.12));
+    o.connect(g); g.connect(ac.destination);
+    o.start(t); o.stop(t+(dur||0.12)+0.02);
+  }catch(e){}
+}
+const SFX={
+  play:()=>beep(420,0.08,"triangle",0.12),
+  bank:()=>{beep(300,0.07,"sine",0.12);beep(380,0.07,"sine",0.1,0.06);},
+  rent:()=>{beep(520,0.09,"sawtooth",0.12);beep(360,0.12,"sawtooth",0.1,0.08);},
+  steal:()=>{beep(600,0.06,"square",0.1);beep(440,0.06,"square",0.1,0.05);beep(300,0.1,"square",0.1,0.1);},
+  big:()=>{beep(523,0.1,"square",0.14);beep(659,0.1,"square",0.14,0.1);beep(784,0.16,"square",0.14,0.2);},
+  jsn:()=>{beep(700,0.08,"square",0.12);beep(500,0.12,"square",0.12,0.08);},
+  win:()=>{[523,659,784,1047].forEach((f,i)=>beep(f,0.18,"triangle",0.15,i*0.13));},
+  coin:()=>{beep(880,0.05,"sine",0.1);beep(1180,0.07,"sine",0.09,0.04);},
+};
+function sfxForAnnounce(kind){
+  if(kind==="dealbreaker"||kind==="justsayno") return SFX.big();
+  if(kind==="slydeal"||kind==="forceddeal") return SFX.steal();
+  if(kind==="rent"||kind==="debtcollector"||kind==="birthday") return SFX.rent();
+  return SFX.play();
+}
 const el = document.getElementById("app");
 
 function toast(msg){ const t=document.createElement("div");t.className="toast";t.textContent=msg;document.body.appendChild(t);setTimeout(()=>t.remove(),2600); }
@@ -240,8 +350,8 @@ socket.on("connect", () => {
   }
 });
 socket.on("lobby", (l)=>{ lobby=l; myCode=l.code; if(screen!=="game") screen="lobby"; render(); });
-socket.on("started", ()=>{ lastAnnounceSeq=0; screen="game"; render(); });
-socket.on("state", (v)=>{ G=v; screen="game"; maybeAnnounce(v); render(); });
+socket.on("started", ()=>{ lastAnnounceSeq=0; lastRecapSeq=0; lastTransferSeq=0; screen="game"; render(); });
+socket.on("state", (v)=>{ const prevWinner=G&&G.winner; G=v; screen="game"; maybeAnnounce(v); maybeTransfer(v); maybeRecap(v); if(v.winner!=null && prevWinner==null) SFX.win(); render(); });
 socket.on("kicked", ()=>{ toast("You were removed from the room."); reset(); });
 socket.on("disconnect", ()=>{ toast("Disconnected. Reconnecting…"); });
 
@@ -259,6 +369,25 @@ socket.on("chat",(m)=>{
 });
 function sendChat(text){ const t=(text||"").trim(); if(!t) return; socket.emit("chat",{text:t}); }
 function toggleChat(){ chatOpen=!chatOpen; if(chatOpen) chatUnread=0; renderChat(); if(chatOpen){ const box=document.getElementById("chatMsgs"); if(box) setTimeout(()=>box.scrollTop=box.scrollHeight,30); } }
+
+/* ============ emotes ============ */
+const EMOTES = ["😂","🔥","👑","💀","🍹","🤡","😎","😱","🎉","🫡"];
+function sendEmote(e){ socket.emit("emote",{emote:e},()=>{}); }
+socket.on("emote",(m)=>{
+  if(soundOn) SFX.coin();
+  popEmoteAtSeat(m.seat, m.emote);
+});
+function popEmoteAtSeat(seatIdx, emote){
+  const target = document.querySelector(`[data-seat="${seatIdx}"]`);
+  const r = target ? target.getBoundingClientRect() : {left:window.innerWidth/2-20,top:window.innerHeight/2,width:40,height:0};
+  const el2=document.createElement("div");
+  el2.className="emote-pop";
+  el2.textContent=emote;
+  el2.style.left=(r.left + r.width/2 - 20)+"px";
+  el2.style.top=(r.top - 10)+"px";
+  document.body.appendChild(el2);
+  setTimeout(()=>el2.remove(), 1900);
+}
 
 function renderChat(){
   // only show chat once you're in a room (lobby or game)
@@ -302,6 +431,7 @@ function renderChat(){
   input.addEventListener("keydown",e=>{ if(e.key==="Enter"){ e.preventDefault(); doSend(); } });
 }
 function esc(s){ return (s||"").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;"); }
+function applyTheme(){ try{ document.body.classList.toggle("nightpompano", !!darkMode); }catch(e){} }
 
 function reset(){ screen="home"; lobby=null; G=null; myCode=null; pickerState=null; chatLog=[]; chatOpen=false; chatUnread=0; history.replaceState({},"", location.pathname); render(); }
 
@@ -314,8 +444,29 @@ function saveSession(code, token){ try{ localStorage.setItem("pd_session", JSON.
 function clearSession(){ try{ localStorage.removeItem("pd_session"); }catch(e){} }
 function loadSession(){ try{ const s=JSON.parse(localStorage.getItem("pd_session")||"null"); if(s && Date.now()-s.ts < 1000*60*30) return s; }catch(e){} return null; }
 
-function createRoom(){ if(!me.name) return toast("Enter your name first."); localStorage.setItem("pd_name",me.name); socket.emit("createRoom",{name:me.name},(r)=>{ if(r&&r.ok){ myCode=r.code; saveSession(r.code,r.token); history.replaceState({},"","?room="+r.code);} else ack(r); }); }
-function joinRoom(code){ if(!me.name) return toast("Enter your name first."); localStorage.setItem("pd_name",me.name); socket.emit("joinRoom",{code,name:me.name},(r)=>{ if(r&&r.ok){ myCode=r.code; saveSession(r.code,r.token); history.replaceState({},"","?room="+r.code);} else ack(r); }); }
+function createRoom(password){ if(!me.name) return toast("Enter your name first."); localStorage.setItem("pd_name",me.name); socket.emit("createRoom",{name:me.name,password:password||""},(r)=>{ if(r&&r.ok){ myCode=r.code; saveSession(r.code,r.token); history.replaceState({},"","?room="+r.code);} else ack(r); }); }
+function joinRoom(code,password){ if(!me.name) return toast("Enter your name first."); localStorage.setItem("pd_name",me.name); socket.emit("joinRoom",{code,name:me.name,password:password||""},(r)=>{ if(r&&r.ok){ myCode=r.code; saveSession(r.code,r.token); history.replaceState({},"","?room="+r.code);} else if(r&&r.needPassword){ promptPassword(code); } else ack(r); }); }
+// Check if a room needs a password before joining; prompt if so.
+function joinFlow(code){
+  if(!me.name) return toast("Enter your name first.");
+  socket.emit("roomNeedsPassword",{code},(info)=>{
+    if(!info||!info.exists) return toast("Room not found.");
+    if(info.started) return toast("That game already started.");
+    if(info.needPassword) promptPassword(code);
+    else joinRoom(code,"");
+  });
+}
+function promptPassword(code){
+  showOverlay("inter",`<div style="text-align:center">
+    <div style="font-size:40px">🔒</div>
+    <div class="disp" style="font-size:22px;margin:6px 0">Private Room</div>
+    <p class="muted small" style="margin-bottom:12px">Enter the password for room ${esc(code)}</p>
+    <input id="pwjoin" type="password" maxlength="24" placeholder="password" style="margin-bottom:12px" />
+    <div class="row"><button class="tbtn teal" style="flex:1" onclick="window._pwgo('${esc(code)}')">Join</button><button class="tbtn slate" style="flex:1" onclick="document.querySelector('.overlay.inter').remove()">Cancel</button></div>
+  </div>`);
+  setTimeout(()=>document.getElementById("pwjoin")?.focus(),50);
+  window._pwgo=(c)=>{ const pw=document.getElementById("pwjoin").value; document.querySelector(".overlay.inter")?.remove(); joinRoom(c,pw); };
+}
 const addBot=()=>socket.emit("addBot",{},ack);
 const removeSeat=i=>socket.emit("removeSeat",{index:i},ack);
 const startGame=()=>socket.emit("startGame",{},ack);
@@ -343,18 +494,22 @@ function renderHome(){
     <p style="text-align:center" class="muted">Play live with friends anywhere · first to 3 sets wins</p>
     <div class="panel">
       <label class="muted small">YOUR NAME</label>
-      <input id="nm" maxlength="16" placeholder="e.g. René" value="${me.name.replace(/"/g,'&quot;')}" style="margin:6px 0 16px" />
+      <input id="nm" maxlength="16" placeholder="e.g. René" value="${me.name.replace(/"/g,'&quot;')}" style="margin:6px 0 12px" />
+      <label class="muted small">🔒 ROOM PASSWORD <span style="font-weight:400">(optional, for private games)</span></label>
+      <input id="pw" maxlength="24" placeholder="leave blank for open room" style="margin:6px 0 16px" />
       <button class="tbtn coral" style="width:100%;font-family:var(--disp);font-size:19px" onclick="window._create()">CREATE A GAME</button>
       <div style="display:flex;align-items:center;gap:10px;margin:16px 0"><div style="flex:1;height:2px;background:#1f5a60"></div><span class="muted small">OR JOIN</span><div style="flex:1;height:2px;background:#1f5a60"></div></div>
       <div class="row" style="gap:8px">
         <input id="jc" maxlength="4" placeholder="CODE" value="${prefill}" style="flex:1;text-transform:uppercase;letter-spacing:3px;font-weight:700;text-align:center" />
         <button class="tbtn teal" onclick="window._join()">Join</button>
       </div>
+      <button class="tbtn slate" style="width:100%;margin-top:14px;font-size:14px" onclick="window._howto()">📖 How to Play</button>
     </div>
    </div>`;
   document.getElementById("nm").oninput = e=>me.name=e.target.value.trim();
-  window._create=()=>{me.name=document.getElementById("nm").value.trim();createRoom();};
-  window._join=()=>{me.name=document.getElementById("nm").value.trim();const c=document.getElementById("jc").value.trim().toUpperCase();if(c.length<4)return toast("Enter the 4-letter code.");joinRoom(c);};
+  window._create=()=>{me.name=document.getElementById("nm").value.trim();const pw=document.getElementById("pw").value.trim();createRoom(pw);};
+  window._join=()=>{me.name=document.getElementById("nm").value.trim();const c=document.getElementById("jc").value.trim().toUpperCase();if(c.length<4)return toast("Enter the 4-letter code.");joinFlow(c);};
+  window._howto=showHowTo;
   if(prefill) document.getElementById("jc").focus();
 }
 
@@ -368,7 +523,7 @@ function renderLobby(){
    <div style="max-width:560px;margin:5vh auto 0">
     <div style="text-align:center;margin-bottom:8px"><span class="disp" style="font-size:26px">Game Lobby</span></div>
     <div class="panel" style="text-align:center;margin-bottom:14px">
-      <div class="muted small">ROOM CODE</div>
+      <div class="muted small">ROOM CODE${lobby.locked?' · 🔒 PRIVATE':''}</div>
       <div class="disp" style="font-size:52px;letter-spacing:8px;color:var(--gold);margin:2px 0 8px">${lobby.code}</div>
       <button class="tbtn slate" onclick="window._copy('${lobby.code}')">📋 Copy code</button>
       <button class="tbtn teal" onclick="window._copy('${shareUrl}')">🔗 Copy invite link</button>
@@ -462,15 +617,17 @@ function renderGame(){
         <span class="kc" style="width:30px;height:30px;font-size:15px;background:var(--teal);color:#fff;animation:none">D</span>
         <span class="muted small" style="margin-left:6px">Deck ${G.deckCount} · Discard ${G.discardCount}</span>
       </div>
-      <div class="row" style="gap:10px">
-        <span style="font-weight:700">${cur.name}${G.cur===meIdx?" (you)":""}'s turn</span>
+      <div class="row" style="gap:6px">
+        <button class="tbtn slate" style="padding:5px 9px;font-size:13px" onclick="window._mute()" title="Sound">${soundOn?'🔊':'🔇'}</button>
+        <button class="tbtn slate" style="padding:5px 9px;font-size:13px" onclick="window._dark()" title="Theme">${darkMode?'☀️':'🌙'}</button>
+        <span style="font-weight:700;font-size:14px">${cur.name}${G.cur===meIdx?" (you)":""}'s turn</span>
         <span class="row" style="gap:4px">${[0,1,2].map(n=>`<span style="width:13px;height:13px;border-radius:50%;background:${n<G.plays?'radial-gradient(circle at 35% 30%,#ffe98f,var(--gold))':'#1c474d'};border:2px solid ${n<G.plays?'var(--goldd)':'#143337'}"></span>`).join("")}</span>
       </div>
     </div>
 
     <div style="display:grid;gap:8px;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));margin-bottom:10px">
       ${others.map(({p,i})=>`
-        <div style="background:var(--panel);border:2.5px solid var(--pborder);border-radius:18px;box-shadow:0 4px 0 rgba(0,0,0,.3);padding:12px;${i===G.cur?'outline:2.5px solid var(--gold)':''}">
+        <div data-seat="${i}" style="background:var(--panel);border:2.5px solid var(--pborder);border-radius:18px;box-shadow:0 4px 0 rgba(0,0,0,.3);padding:12px;${i===G.cur?'outline:2.5px solid var(--gold)':''}">
           <div class="row" style="justify-content:space-between"><span style="font-weight:700">${p.isBot?"🤖":"🧑"} ${p.name}${(!p.isBot&&!p.connected)?' <span class="muted small">(away)</span>':''}</span><span class="gold small" style="font-weight:700">$${bankTotal(p)}M</span></div>
           <div class="muted small" style="margin:3px 0 6px">${p.handCount} in hand · ${fullColors(p).length}/3 sets</div>
           <div class="row" style="gap:5px">${setChips(p)||'<span class="muted small">no sets yet</span>'}</div>
@@ -479,7 +636,7 @@ function renderGame(){
 
     <div class="log" style="margin-bottom:10px">${G.log.map((m,i)=>`<div style="opacity:${i===0?1:.6}">${m}</div>`).join("")}</div>
 
-    <div class="panel" style="border:3px solid rgba(0,161,155,.55)">
+    <div class="panel" data-seat="${meIdx}" style="border:3px solid rgba(0,161,155,.55)">
       <div class="row" style="justify-content:space-between;margin-bottom:8px">
         <span style="font-weight:700">🧑 ${my.name} <span class="gold small">bank $${bankTotal(my)}M</span></span>
         ${G.cur===meIdx?`<button class="tbtn ${G.plays===0?'coral':'slate'}" ${myTurn?'':'disabled'} onclick="window._end()">End turn${my.handCount>7?` (discard ${my.handCount-7})`:''}</button>`:''}
@@ -492,30 +649,42 @@ function renderGame(){
           </div>`).join("") || '<span class="muted small">No properties yet.</span>'}
       </div>
       ${(my.bank&&my.bank.length)?`<div class="row" style="gap:6px;margin-bottom:10px;align-items:center"><span class="gold small" style="font-weight:700">BANK</span>${my.bank.map(c=>`<span style="padding:2px 9px;border-radius:99px;font-weight:700;font-size:11px;background:radial-gradient(circle at 35% 30%,#ffe98f,var(--gold));color:#7a4d00;border:2px solid var(--goldd)">$${c.value}M</span>`).join("")}</div>`:''}
-      <div class="muted small" style="font-weight:700;margin-bottom:4px">YOUR HAND (${(my.hand||[]).length})${myTurn&&G.plays>0?' — tap a card to play':''}</div>
-      <div class="hand">${(my.hand||[]).map(c=>cardHTML(c,{click:myTurn&&G.plays>0,asColor:c.kind==="wild"?c.color:null})).join("")}</div>
+      <div class="row" style="justify-content:space-between;margin-bottom:4px">
+        <span class="muted small" style="font-weight:700">YOUR HAND (${(my.hand||[]).length})${myTurn&&G.plays>0?' — tap a card to play':''}</span>
+        <button class="tbtn slate" style="padding:4px 10px;font-size:12px" onclick="window._zoom()">${handZoomed?'🔍 Zoom: On':'🔍 Zoom: Off'}</button>
+      </div>
+      <div class="hand${handZoomed?' zoomed':''}">${(my.hand||[]).map(c=>cardHTML(c,{click:myTurn&&G.plays>0,asColor:c.kind==="wild"?c.color:null})).join("")}</div>
       ${(!myTurn&&G.winner==null&&!G.inter)?`<p class="muted small" style="margin-top:6px">Waiting for ${cur.name}…</p>`:''}
+      <div class="emote-bar">${EMOTES.map(e=>`<button data-emote="${e}">${e}</button>`).join("")}</div>
     </div>
   `;
   window._end=endTurn;
+  el.querySelectorAll(".emote-bar button").forEach(btn=>btn.onclick=()=>sendEmote(btn.dataset.emote));
+  window._zoom=()=>{ handZoomed=!handZoomed; render(); };
+  window._mute=()=>{ soundOn=!soundOn; try{localStorage.setItem("pd_mute",soundOn?"0":"1");}catch(e){} if(soundOn) SFX.coin(); render(); };
+  window._dark=()=>{ darkMode=!darkMode; try{localStorage.setItem("pd_dark",darkMode?"1":"0");}catch(e){} applyTheme(); render(); };
 
-  // wire hand clicks
+  // wire hand clicks (with a played-card lift animation)
   if(myTurn && G.plays>0){
     el.querySelectorAll(".hand .card").forEach(node=>{
-      node.onclick=()=>openCard((my.hand||[]).find(c=>c.id==node.dataset.id));
+      node.onclick=()=>{
+        const card=(my.hand||[]).find(c=>c.id==node.dataset.id);
+        if(!card) return;
+        // Only animate immediate-play cards (money/prop) that leave the hand right away;
+        // cards that open a picker shouldn't fly off until confirmed.
+        const immediate = card.kind==="money" || card.kind==="prop";
+        if(immediate){ node.classList.add("card-lift"); SFX.play(); }
+        openCard(card);
+      };
     });
   }
-  // wire wild reassignment on table
+  // wire wild reassignment on table — and mark them as interactive
   if(myTurn){
-    ORDER.forEach(col=>{
-      el.querySelectorAll(`.card`).forEach(()=>{});
-    });
-    // attach to table wilds
     Object.keys(my.props).forEach(col=>{
       (my.props[col]||[]).forEach(card=>{
         if(card.kind==="wild"){
           const node=[...el.querySelectorAll('.card')].find(n=>n.dataset.id==card.id && n.closest('.hand')===null);
-          if(node) node.onclick=()=>chooseWildMove(card,col);
+          if(node){ node.style.cursor="pointer"; node.style.outline="2px dashed rgba(255,216,77,.7)"; node.title="Tap to move this wild to another color"; node.onclick=()=>chooseWildMove(card,col); }
         }
       });
     });
@@ -532,12 +701,15 @@ function renderInter(){
   const meIdx=G.you;
   if(G.winner!=null){
     const w=G.players[G.winner];
+    const amHost = lobby && lobby.hostSid===socket.id;
     showOverlay("inter",`<div style="text-align:center;padding:8px">
       <div style="font-size:54px">🏆</div>
       <div class="disp" style="font-size:30px;margin:6px 0">${w.name} WINS!</div>
       <div class="row" style="justify-content:center;margin:8px 0">${setChips(w)}</div>
-      <button class="tbtn coral disp" style="font-size:18px" onclick="window._goHome()">BACK TO HOME</button>
+      ${amHost?`<button class="tbtn teal disp" style="font-size:18px;margin-bottom:8px;width:100%" onclick="window._rematch()">🔄 REMATCH</button>`:`<p class="muted small" style="margin-bottom:8px">Waiting for host to start a rematch…</p>`}
+      <button class="tbtn coral disp" style="font-size:16px;width:100%" onclick="window._goHome()">BACK TO HOME</button>
     </div>`);
+    window._rematch=()=>socket.emit("rematch",{},ack);
     return;
   }
   const it=G.inter; if(!it) return;
@@ -700,9 +872,66 @@ function renderPicker(){
   }
 }
 
+function showHowTo(){
+  showOverlay("inter",`
+    <div class="disp" style="font-size:24px;color:var(--gold);text-align:center;margin-bottom:4px">How to Play</div>
+    <div style="text-align:center;margin-bottom:10px">${mascotSVG(90,"toast")}</div>
+    <div style="font-size:14px;line-height:1.5;color:#cfe2df">
+      <p style="margin:0 0 10px"><b style="color:#fff">🎯 Goal:</b> Be the first to collect <b>3 complete property sets</b> of different colors.</p>
+      <p style="margin:0 0 10px"><b style="color:#fff">🃏 Your turn:</b> Draw 2 cards, then make up to <b>3 plays</b>. A play = banking money, laying down a property, or playing an action card.</p>
+      <p style="margin:0 0 10px"><b style="color:#fff">💰 Money & Rent:</b> Bank cards build your cash pile. Play a <b>Rent</b> card to charge opponents for colors you own. They pay from their bank and table, never their hand.</p>
+      <p style="margin:0 0 10px"><b style="color:#fff">😈 Action cards:</b><br>
+        💥 <b>Deal Breaker</b> — steal a full set.<br>
+        🕶️ <b>Sly Deal</b> — steal one property.<br>
+        🔁 <b>Forced Deal</b> — swap a property.<br>
+        💰 <b>Debt Collector</b> — one player pays $5M.<br>
+        🎂 <b>Birthday</b> — everyone pays you $2M.<br>
+        🚫 <b>Just Say No</b> — cancel an action played on you.<br>
+        🎲 <b>Pass Go</b> — draw 2 more cards.</p>
+      <p style="margin:0 0 10px"><b style="color:#fff">🏠 Houses & Hotels:</b> Add to a complete set to crank up the rent.</p>
+      <p style="margin:0 0 10px"><b style="color:#fff">🌈 Wild cards:</b> Count as any of their colors. Tap a wild on your table to move it.</p>
+      <p style="margin:0 0 6px"><b style="color:#fff">✋ Hand limit:</b> End your turn with 7 cards or fewer.</p>
+    </div>
+    <button class="tbtn coral" style="width:100%;margin-top:12px" onclick="document.querySelector('.overlay.inter').remove()">Got it! 🏖️</button>`);
+}
 function showOverlay(cls,html){ const d=document.createElement("div"); d.className="overlay "+cls; d.innerHTML=`<div class="modal">${html}</div>`; document.body.appendChild(d); }
 
+/* ============ PWA: service worker + install prompt ============ */
+if ("serviceWorker" in navigator) {
+  window.addEventListener("load", () => { navigator.serviceWorker.register("sw.js").catch(()=>{}); });
+}
+let deferredInstall = null;
+const isStandalone = window.matchMedia("(display-mode: standalone)").matches || window.navigator.standalone === true;
+window.addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); deferredInstall = e; showInstallButton(); });
+window.addEventListener("appinstalled", () => { deferredInstall=null; const b=document.getElementById("pwaInstall"); if(b) b.remove(); });
+
+function showInstallButton(){
+  if(isStandalone || document.getElementById("pwaInstall")) return;
+  const b=document.createElement("button");
+  b.id="pwaInstall"; b.className="tbtn teal";
+  b.style.cssText="position:fixed;left:14px;bottom:calc(14px + env(safe-area-inset-bottom));z-index:60;font-size:13px;padding:9px 14px;box-shadow:0 4px 0 rgba(7,20,22,.5)";
+  b.innerHTML="📲 Install app";
+  b.onclick=async()=>{ if(deferredInstall){ deferredInstall.prompt(); await deferredInstall.userChoice; deferredInstall=null; b.remove(); } };
+  document.body.appendChild(b);
+}
+
+// iOS Safari has no beforeinstallprompt — show a one-time Add-to-Home-Screen hint.
+function maybeIOSInstallHint(){
+  if(isStandalone) return;
+  const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent) && !/crios|fxios/i.test(navigator.userAgent);
+  if(!isIOS) return;
+  try{ if(localStorage.getItem("pd_ios_hint")) return; localStorage.setItem("pd_ios_hint","1"); }catch(e){}
+  const d=document.createElement("div");
+  d.style.cssText="position:fixed;left:14px;right:14px;bottom:calc(14px + env(safe-area-inset-bottom));z-index:62;background:#10373e;border:2.5px solid var(--teal);border-radius:16px;padding:12px 14px;box-shadow:0 5px 0 rgba(0,0,0,.4);font-size:14px";
+  d.innerHTML=`<b>Install Pompano Deal:</b> tap Share, then <b>Add to Home Screen</b>. <span id="iosHintX" style="color:var(--teal);font-weight:700;float:right;cursor:pointer">Got it ✕</span>`;
+  document.body.appendChild(d);
+  d.querySelector("#iosHintX").onclick=()=>d.remove();
+  setTimeout(()=>d.remove(), 12000);
+}
+
 render();
+applyTheme();
+maybeIOSInstallHint();
 </script>
 </body>
 </html>
