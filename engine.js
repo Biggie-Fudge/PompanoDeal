@@ -49,8 +49,30 @@ export const QUIPS = [
   "Hurricane season? More like winning season. 🌀",
 ];
 export function maybeQuip(g, name) {
-  if (Math.random() < 0.12) log(g, `💬 ${name}: ${QUIPS[Math.floor(Math.random() * QUIPS.length)]}`);
+  if (Math.random() >= 0.12) return;
+  const pool = g.adultMode ? QUIPS_ADULT : QUIPS;
+  log(g, `💬 ${name}: ${pool[Math.floor(Math.random() * pool.length)]}`);
 }
+
+// Cruder trash talk for adult-mode rooms (off by default).
+export const QUIPS_ADULT = [
+  "Get wrecked. 🖕",
+  "Pay up, scrub. 💸",
+  "That's gonna leave a mark.",
+  "Cry about it. 😭",
+  "Skill issue, honestly.",
+  "Hand it over, peasant. 👑",
+  "You're trash and you know it.",
+  "Booyah, eat it. 🔥",
+  "Bend the knee. 🫡",
+  "Womp womp. 🤡",
+  "Get bodied. 💀",
+  "Easy money off you. 🤑",
+  "Stay mad. 😈",
+  "Sit down. 🪑",
+  "Absolutely cooked. 🥵",
+  "Nothin' personnel, kid.",
+];
 
 let UID = 1;
 const nid = () => UID++;
@@ -528,7 +550,8 @@ export function createGame(seats, opts = {}) {
     hand: [], bank: [], props: {},
   }));
   const g = { players, deck: buildDeck(), discard: [], cur: 0, plays: 3, log: [], pend: null, inter: null, winner: null,
-    botLevel: ["easy", "medium", "hard"].includes(opts.botLevel) ? opts.botLevel : "medium" };
+    botLevel: ["easy", "medium", "hard"].includes(opts.botLevel) ? opts.botLevel : "medium",
+    adultMode: !!opts.adultMode };
   players.forEach((_, i) => draw(g, i, 5));
   draw(g, 0, 2);
   g.turnActorName = players[0].name;
@@ -550,6 +573,7 @@ export function viewFor(g, playerIdx) {
     announce: g.announce || null,
     recap: g.recap || null,
     transfer: g.transfer || null,
+    adultMode: !!g.adultMode,
     winner: g.winner,
     inter: g.inter,
     pend: g.pend ? { type: g.pend.type, src: g.pend.src, amount: g.pend.amount || 0, target: g.pend.queue?.[0] } : null,

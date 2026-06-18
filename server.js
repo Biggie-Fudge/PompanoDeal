@@ -32,6 +32,7 @@ function roomPublic(room) {
     hostSid: room.hostSid,
     botLevel: room.botLevel || "medium",
     locked: !!room.password,
+    adultMode: !!room.adultMode,
     seats: room.seats.map((s) => ({ name: s.name, isBot: s.isBot, connected: !!s.sid || s.isBot, ready: s.ready })),
   };
 }
@@ -207,6 +208,15 @@ io.on("connection", (socket) => {
     cb?.({ ok: true });
   });
 
+  socket.on("setAdultMode", ({ on }, cb) => {
+    const room = rooms.get(socket.data.code);
+    if (!room || room.started) return cb?.({ ok: false });
+    if (socket.id !== room.hostSid) return cb?.({ ok: false, error: "Only the host can change this." });
+    room.adultMode = !!on;
+    broadcastLobby(room);
+    cb?.({ ok: true });
+  });
+
   socket.on("removeSeat", ({ index }, cb) => {
     const room = rooms.get(socket.data.code);
     if (!room || room.started) return;
@@ -225,7 +235,7 @@ io.on("connection", (socket) => {
     if (!room) return;
     if (socket.id !== room.hostSid) return cb?.({ ok: false, error: "Only the host can start." });
     if (room.seats.length < 2) return cb?.({ ok: false, error: "Need at least 2 players." });
-    room.game = createGame(room.seats.map((s) => ({ name: s.name, isBot: s.isBot, sid: s.sid })), { botLevel: room.botLevel || "medium" });
+    room.game = createGame(room.seats.map((s) => ({ name: s.name, isBot: s.isBot, sid: s.sid })), { botLevel: room.botLevel || "medium", adultMode: !!room.adultMode });
     // map seat sids + tokens onto player order (createGame preserves order)
     room.seats.forEach((s, i) => { room.game.players[i].sid = s.sid; room.game.players[i].token = s.token || null; });
     room.started = true;
@@ -242,7 +252,7 @@ io.on("connection", (socket) => {
     if (socket.id !== room.hostSid) return cb?.({ ok: false, error: "Only the host can start a rematch." });
     if (room.game.winner == null) return cb?.({ ok: false, error: "Finish this game first." });
     if (room.seats.length < 2) return cb?.({ ok: false, error: "Need at least 2 players." });
-    room.game = createGame(room.seats.map((s) => ({ name: s.name, isBot: s.isBot, sid: s.sid })), { botLevel: room.botLevel || "medium" });
+    room.game = createGame(room.seats.map((s) => ({ name: s.name, isBot: s.isBot, sid: s.sid })), { botLevel: room.botLevel || "medium", adultMode: !!room.adultMode });
     room.seats.forEach((s, i) => { room.game.players[i].sid = s.sid; room.game.players[i].token = s.token || null; });
     io.to(room.code).emit("started");
     io.to(room.code).emit("chat", { name: "📣 PLAY-BY-PLAY", text: "🔄 New game — good luck!", ts: Date.now(), system: true });
@@ -455,11 +465,14 @@ io.on("connection", (socket) => {
   });
 
   // Emote: a quick reaction that pops above the sender's seat for everyone.
+  const EMOTES_PG = ["😂","🔥","👑","💀","🍹","🤡","😎","😱","🎉","🫡"];
+  const EMOTES_ADULT = ["🖕","🍑","🍆","💦","🥵","😈","🤬","🍌","👅","🥴"];
   socket.on("emote", ({ emote }, cb) => {
     const room = rooms.get(socket.data.code);
     if (!room || !room.started) return;
     const e = (emote || "").toString().slice(0, 8);
-    if (!["😂","🔥","👑","💀","🍹","🤡","😎","😱","🎉","🫡"].includes(e)) return;
+    const allowed = room.adultMode ? EMOTES_PG.concat(EMOTES_ADULT) : EMOTES_PG;
+    if (!allowed.includes(e)) return;
     const now = Date.now();
     socket.data.emoteTimes = (socket.data.emoteTimes || []).filter((t) => now - t < 3000);
     if (socket.data.emoteTimes.length >= 4) return; // anti-spam
