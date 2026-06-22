@@ -40,12 +40,42 @@ function broadcastLobby(room) {
   room.lastActivity = Date.now();
   io.to(room.code).emit("lobby", roomPublic(room));
 }
+// Integrity check: the full deck is 106 cards. After any action, the sum across
+// every hand, bank, table, the deck, and the discard must still equal 106. If it
+// ever doesn't, something corrupted state — log it loudly with context so we can
+// trace exactly which action caused it.
+function verifyCardCount(room, context) {
+  const g = room.game;
+  if (!g) return true;
+  const expected = g.totalCards || 106;
+  let n = g.deck.length + g.discard.length;
+  g.players.forEach((p) => {
+    n += (p.hand || []).length + (p.bank || []).length;
+    Object.values(p.props || {}).forEach((arr) => { n += arr.length; });
+  });
+  if (n !== expected) {
+    console.error(`[CARD-COUNT] Room ${room.code} has ${n} cards (expected ${expected}) after: ${context}`);
+    return false;
+  }
+  return true;
+}
+
 function pushGameViews(room) {
   room.lastActivity = Date.now();
   const g = room.game;
-  room.seats.forEach((s, idx) => {
-    if (s.sid && !s.isBot) io.to(s.sid).emit("state", viewFor(g, idx));
-  });
+  if (g) {
+    room.seats.forEach((s) => {
+      if (s.isBot || !s.sid) return;
+      // Find this seat's player by token (robust against index drift), else by position.
+      let pIdx = s.token ? g.players.findIndex((p) => p.token === s.token) : -1;
+      if (pIdx < 0) pIdx = room.seats.indexOf(s);
+      if (pIdx < 0 || pIdx >= g.players.length) return;
+      // Self-heal: a seat with a live socket is, by definition, connected.
+      g.players[pIdx].connected = true;
+      g.players[pIdx].sid = s.sid;
+      io.to(s.sid).emit("state", viewFor(g, pIdx));
+    });
+  }
   // Mirror meaningful game events into the chat feed as a play-by-play.
   if (g && g.announce && g.announce.seq && g.announce.seq !== room.lastChatSeq) {
     room.lastChatSeq = g.announce.seq;
@@ -77,10 +107,9 @@ function pumpBots(room) {
   // resolve any pending effect chain first (handles bot JSN / bot payments)
   if (g.pend && !g.inter) { step(g); pushGameViews(room); }
   if (g.inter || g.winner != null) { pushGameViews(room); return; }
-  // skip any away (disconnected) human whose turn it now is
-  const curSeat = room.seats[g.cur];
+  // skip any genuinely-away human whose turn it now is
   const curPlayer = g.players[g.cur];
-  if (curPlayer && !curPlayer.isBot && curSeat && !curSeat.sid && !g.inter && !g.pend) {
+  if (curPlayer && !curPlayer.isBot && isPlayerAway(room, g.cur) && !g.inter && !g.pend) {
     log(g, `⏭️ ${curPlayer.name} is away — turn skipped.`);
     advance(g);
     pushGameViews(room);
@@ -96,6 +125,23 @@ function pumpBots(room) {
       pumpBots(room);
     }, 900);
   }
+}
+
+// A human player is "away" only if we can positively confirm they're disconnected:
+// the matching seat (by token) has no live socket AND the game player is flagged
+// disconnected. If anything is ambiguous, treat them as PRESENT (never skip).
+function isPlayerAway(room, playerIdx) {
+  const pl = room.game.players[playerIdx];
+  if (!pl || pl.isBot) return false;
+  // Find the seat that owns this player, preferring a token match.
+  let seat = null;
+  if (pl.token) seat = room.seats.find((s) => s.token === pl.token);
+  if (!seat) seat = room.seats[playerIdx]; // fallback to positional
+  // Present if EITHER the seat has a live socket OR the player isn't flagged disconnected.
+  const seatLive = !!(seat && seat.sid);
+  const flaggedConnected = pl.connected !== false;
+  if (seatLive || flaggedConnected) return false;
+  return true;
 }
 
 function seatIndexBySid(room, sid) {
@@ -270,6 +316,7 @@ io.on("connection", (socket) => {
       if (g.inter) return cb?.({ ok: false, error: "Resolve the current prompt first." });
       handler(room, g, g.cur, payload || {});
       checkWin(g);
+      verifyCardCount(room, `action by player ${g.cur}`);
       pushGameViews(room);
       pumpBots(room);
       cb?.({ ok: true });
@@ -439,8 +486,11 @@ io.on("connection", (socket) => {
     if (g.inter?.kind !== "discard") return;
     if (!isCurrentPlayer(room, socket.id)) return cb?.({ ok: false, error: "Not your turn." });
     const p = g.players[g.cur];
-    if ((cardIds || []).length !== g.inter.need) return cb?.({ ok: false, error: `Discard exactly ${g.inter.need}.` });
-    cardIds.forEach((id) => { const c = p.hand.find((x) => x.id === id); if (c) { p.hand = p.hand.filter((x) => x.id !== id); g.discard.push(c); } });
+    // Only accept IDs that are genuinely in this player's hand, de-duplicated.
+    const ids = [...new Set((cardIds || []).filter((id) => Number.isInteger(id)))];
+    const valid = ids.filter((id) => p.hand.some((x) => x.id === id));
+    if (valid.length !== g.inter.need) return cb?.({ ok: false, error: `Discard exactly ${g.inter.need} card(s) from your hand.` });
+    valid.forEach((id) => { const c = p.hand.find((x) => x.id === id); if (c) { p.hand = p.hand.filter((x) => x.id !== id); g.discard.push(c); } });
     log(g, `${p.name} discards down to 7.`);
     g.inter = null; advance(g);
     pushGameViews(room); pumpBots(room);
@@ -471,7 +521,7 @@ io.on("connection", (socket) => {
     const room = rooms.get(socket.data.code);
     if (!room || !room.started) return;
     const e = (emote || "").toString().slice(0, 8);
-    const allowed = room.adultMode ? EMOTES_PG.concat(EMOTES_ADULT) : EMOTES_PG;
+    const allowed = room.adultMode ? EMOTES_ADULT : EMOTES_PG;
     if (!allowed.includes(e)) return;
     const now = Date.now();
     socket.data.emoteTimes = (socket.data.emoteTimes || []).filter((t) => now - t < 3000);
@@ -546,13 +596,11 @@ function maybeAutoSkip(room) {
   const g = room.game;
   if (!g || g.winner != null) return;
   let guard = 0;
-  // skip while the current player is a disconnected human and there's no pending prompt to them
+  // skip while the current player is genuinely disconnected and no prompt is pending
   while (guard++ < (g.players.length + 1)) {
-    const seat = room.seats[g.cur];
     const cur = g.players[g.cur];
     if (!cur || cur.isBot) break;
-    const connected = seat && seat.sid;
-    if (connected) break;
+    if (!isPlayerAway(room, g.cur)) break;
     if (g.inter || g.pend) break; // don't bulldoze an active interaction
     log(g, `⏭️ ${cur.name} is away — turn skipped.`);
     advance(g);

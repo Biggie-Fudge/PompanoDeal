@@ -103,7 +103,7 @@ export function buildDeck() {
   });
   for (let i = 0; i < 2; i++) d.push({ id: nid(), kind: "wild", colors: "all", value: 0, color: null });
   [["dealbreaker", 2], ["justsayno", 3], ["slydeal", 3], ["forceddeal", 4], ["debtcollector", 3],
-   ["birthday", 3], ["passgo", 10], ["house", 3], ["hotel", 2], ["doublerent", 2]].forEach(([a, n]) => {
+   ["birthday", 3], ["passgo", 9], ["house", 3], ["hotel", 2], ["doublerent", 2]].forEach(([a, n]) => {
     for (let i = 0; i < n; i++) d.push({ id: nid(), kind: "action", action: a, value: ACT[a].v });
   });
   [["pink", "orange"], ["red", "yellow"], ["green", "darkblue"], ["brown", "lightblue"], ["transit", "utility"]].forEach((cols) => {
@@ -552,6 +552,7 @@ export function createGame(seats, opts = {}) {
   const g = { players, deck: buildDeck(), discard: [], cur: 0, plays: 3, log: [], pend: null, inter: null, winner: null,
     botLevel: ["easy", "medium", "hard"].includes(opts.botLevel) ? opts.botLevel : "medium",
     adultMode: !!opts.adultMode };
+  g.totalCards = g.deck.length;
   players.forEach((_, i) => draw(g, i, 5));
   draw(g, 0, 2);
   g.turnActorName = players[0].name;
