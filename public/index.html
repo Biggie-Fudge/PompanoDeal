@@ -59,6 +59,14 @@
   .emote-bar{display:flex;gap:6px;flex-wrap:wrap;justify-content:center;margin-top:8px}
   .emote-bar button{font-size:20px;background:#1c474d;border:2px solid rgba(7,20,22,.5);box-shadow:0 2px 0 rgba(7,20,22,.45);border-radius:12px;padding:5px 9px;cursor:pointer}
   .emote-bar button:active{transform:scale(.9)}
+  .ig-step{display:flex;gap:12px;align-items:flex-start;margin-bottom:12px;font-size:14px;line-height:1.45;color:#e8f0ef}
+  .ig-num{flex-shrink:0;width:26px;height:26px;border-radius:50%;background:var(--teal);color:#fff;font-weight:700;display:flex;align-items:center;justify-content:center;font-size:14px}
+  @keyframes jsnpulse{0%,100%{transform:scale(1);box-shadow:0 4px 0 rgba(7,20,22,.5),0 0 0 0 rgba(255,93,82,.6)}50%{transform:scale(1.04);box-shadow:0 4px 0 rgba(7,20,22,.5),0 0 0 12px rgba(255,93,82,0)}}
+  .jsn-pulse{animation:jsnpulse 1.1s ease-in-out infinite}
+  @keyframes threatIn{0%{transform:scale(.85) translateY(10px);opacity:0}100%{transform:scale(1) translateY(0);opacity:1}}
+  .threat-card{animation:threatIn .35s cubic-bezier(.2,1.2,.3,1) both}
+  @keyframes threatEye{0%,100%{transform:translateX(0)}25%{transform:translateX(-3px) rotate(-3deg)}75%{transform:translateX(3px) rotate(3deg)}}
+  .threat-eye{display:inline-block;animation:threatEye 1.4s ease-in-out infinite}
   .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
   .card{position:relative;background:var(--face);color:#26303a;border:3px solid var(--outline);border-radius:14px;box-shadow:3px 4px 0 rgba(10,20,24,.5);flex-shrink:0;overflow:visible}
   .coin{position:absolute;bottom:-5px;right:-5px;display:flex;align-items:center;justify-content:center;border-radius:50%;background:radial-gradient(circle at 35% 30%,#ffe98f,var(--gold));border:2.5px solid var(--goldd);color:#7a4d00;box-shadow:0 2px 0 rgba(0,0,0,.35);font-weight:700}
@@ -354,6 +362,7 @@ let handZoomed = (typeof window!=="undefined" && window.innerWidth < 560); // bi
 let lastRecapSeq = 0, lastTransferSeq = 0;
 let soundOn = (()=>{ try{ return localStorage.getItem("pd_mute")!=="1"; }catch(e){ return true; } })();
 let darkMode = (()=>{ try{ return localStorage.getItem("pd_dark")==="1"; }catch(e){ return false; } })();
+const isStandalone = (typeof window!=="undefined") && (window.matchMedia("(display-mode: standalone)").matches || window.navigator.standalone === true);
 
 /* ============ sound effects (Web Audio, no files) ============ */
 let _actx=null;
@@ -577,13 +586,17 @@ function renderHome(){
         <input id="jc" maxlength="4" placeholder="CODE" value="${prefill}" style="flex:1;text-transform:uppercase;letter-spacing:3px;font-weight:700;text-align:center" />
         <button class="tbtn teal" onclick="window._join()">Join</button>
       </div>
-      <button class="tbtn slate" style="width:100%;margin-top:14px;font-size:14px" onclick="window._howto()">📖 How to Play</button>
+      <div class="row" style="gap:8px;margin-top:14px">
+        <button class="tbtn slate" style="flex:1;font-size:14px" onclick="window._howto()">📖 How to Play</button>
+        ${isStandalone ? '' : `<button class="tbtn slate" style="flex:1;font-size:14px" onclick="window._getapp()">📲 Get the App</button>`}
+      </div>
     </div>
    </div>`;
   document.getElementById("nm").oninput = e=>me.name=e.target.value.trim();
   window._create=()=>{me.name=document.getElementById("nm").value.trim();const pw=document.getElementById("pw").value.trim();createRoom(pw);};
   window._join=()=>{me.name=document.getElementById("nm").value.trim();const c=document.getElementById("jc").value.trim().toUpperCase();if(c.length<4)return toast("Enter the 4-letter code.");joinFlow(c);};
   window._howto=showHowTo;
+  window._getapp=showInstallGuide;
   if(prefill) document.getElementById("jc").focus();
 }
 
@@ -797,11 +810,17 @@ function renderInter(){
   }
   const it=G.inter; if(!it) return;
   if(it.kind==="jsn" && it.decider===meIdx){
+    const th = it.threat || {attacker:"Someone", verb:"is targeting", what:"you", emoji:"⚠️", kind:"Action"};
     const summary = G.pend ? summarize(G.pend) : "An action targets you.";
-    showOverlay("inter",`<div class="muted small" style="text-transform:uppercase;letter-spacing:2px;margin-bottom:8px">Your decision</div>
-      <div class="disp" style="font-size:22px;margin-bottom:8px">Just Say No?</div>
-      <p style="margin-bottom:14px">${summary}</p>
-      <div class="row"><button class="tbtn coral" style="flex:1" onclick="window._jsn(true)">🚫 Play Just Say No</button><button class="tbtn slate" style="flex:1" onclick="window._jsn(false)">Let it happen</button></div>`);
+    if(soundOn) SFX.steal();
+    showOverlay("inter",`<div class="threat-card" style="text-align:center">
+      <div class="threat-eye" style="font-size:52px;filter:drop-shadow(2px 3px 0 rgba(0,0,0,.4))">${th.emoji}</div>
+      <div class="muted small" style="text-transform:uppercase;letter-spacing:2px;margin:6px 0 4px;color:var(--coral)">${esc(th.kind)} incoming</div>
+      <div class="disp" style="font-size:22px;line-height:1.2;margin-bottom:4px;color:#fff">${esc(th.attacker)} ${esc(th.verb)}<br><span style="color:var(--gold)">${esc(th.what)}</span></div>
+      <p class="muted small" style="margin:8px 0 16px">${esc(summary)}</p>
+      <button class="tbtn coral jsn-pulse" style="width:100%;font-family:var(--disp);font-size:19px;margin-bottom:8px" onclick="window._jsn(true)">🚫 JUST SAY NO!</button>
+      <button class="tbtn slate" style="width:100%" onclick="window._jsn(false)">Let it happen…</button>
+    </div>`);
     window._jsn=(p)=>socket.emit("respondJSN",{play:p},ack);
   } else if(it.kind==="pay" && it.payerIdx===meIdx){
     payOverlay(it);
@@ -979,42 +998,90 @@ function showHowTo(){
 }
 function showOverlay(cls,html){ const d=document.createElement("div"); d.className="overlay "+cls; d.innerHTML=`<div class="modal">${html}</div>`; document.body.appendChild(d); }
 
-/* ============ PWA: service worker + install prompt ============ */
+/* ============ PWA: service worker + install guide ============ */
 if ("serviceWorker" in navigator) {
   window.addEventListener("load", () => { navigator.serviceWorker.register("sw.js").catch(()=>{}); });
 }
 let deferredInstall = null;
-const isStandalone = window.matchMedia("(display-mode: standalone)").matches || window.navigator.standalone === true;
-window.addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); deferredInstall = e; showInstallButton(); });
-window.addEventListener("appinstalled", () => { deferredInstall=null; const b=document.getElementById("pwaInstall"); if(b) b.remove(); });
+window.addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); deferredInstall = e; });
+window.addEventListener("appinstalled", () => { deferredInstall=null; toast("Installed! Find Pompano Deal on your home screen 🏖️"); });
 
-function showInstallButton(){
-  if(isStandalone || document.getElementById("pwaInstall")) return;
-  const b=document.createElement("button");
-  b.id="pwaInstall"; b.className="tbtn teal";
-  b.style.cssText="position:fixed;left:14px;bottom:calc(14px + env(safe-area-inset-bottom));z-index:60;font-size:13px;padding:9px 14px;box-shadow:0 4px 0 rgba(7,20,22,.5)";
-  b.innerHTML="📲 Install app";
-  b.onclick=async()=>{ if(deferredInstall){ deferredInstall.prompt(); await deferredInstall.userChoice; deferredInstall=null; b.remove(); } };
-  document.body.appendChild(b);
+// Detect platform for tailored instructions.
+function platformInfo(){
+  const ua = navigator.userAgent || "";
+  const isIOS = /iphone|ipad|ipod/i.test(ua);
+  const isIOSChrome = isIOS && /crios|fxios|edgios/i.test(ua); // non-Safari iOS browser
+  const isAndroid = /android/i.test(ua);
+  return { isIOS, isIOSChrome, isAndroid };
 }
 
-// iOS Safari has no beforeinstallprompt — show a one-time Add-to-Home-Screen hint.
-function maybeIOSInstallHint(){
-  if(isStandalone) return;
-  const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent) && !/crios|fxios/i.test(navigator.userAgent);
-  if(!isIOS) return;
-  try{ if(localStorage.getItem("pd_ios_hint")) return; localStorage.setItem("pd_ios_hint","1"); }catch(e){}
-  const d=document.createElement("div");
-  d.style.cssText="position:fixed;left:14px;right:14px;bottom:calc(14px + env(safe-area-inset-bottom));z-index:62;background:#10373e;border:2.5px solid var(--teal);border-radius:16px;padding:12px 14px;box-shadow:0 5px 0 rgba(0,0,0,.4);font-size:14px";
-  d.innerHTML=`<b>Install Pompano Deal:</b> tap Share, then <b>Add to Home Screen</b>. <span id="iosHintX" style="color:var(--teal);font-weight:700;float:right;cursor:pointer">Got it ✕</span>`;
-  document.body.appendChild(d);
-  d.querySelector("#iosHintX").onclick=()=>d.remove();
-  setTimeout(()=>d.remove(), 12000);
+// The reusable, always-available "Get the App" guide. Opens on demand.
+function showInstallGuide(){
+  if(isStandalone){ toast("You're already in the app! 🎉"); return; }
+  const { isIOS, isIOSChrome, isAndroid } = platformInfo();
+
+  // Android / desktop Chrome: if the native prompt is available, just fire it.
+  if(deferredInstall && !isIOS){
+    deferredInstall.prompt();
+    deferredInstall.userChoice.finally(()=>{ deferredInstall=null; });
+    return;
+  }
+
+  // iOS Safari share glyph (the square-with-up-arrow), drawn inline so it always shows.
+  const shareGlyph = `<svg viewBox="0 0 50 50" width="22" height="22" style="vertical-align:middle" aria-hidden="true"><path fill="#3aa0ff" d="M25 4l-8 8 2.8 2.8L23 11.6V31h4V11.6l3.2 3.2L33 12z"/><path fill="#3aa0ff" d="M14 20h-3a3 3 0 00-3 3v18a3 3 0 003 3h28a3 3 0 003-3V23a3 3 0 00-3-3h-3v4h2v16H12V24h2z"/></svg>`;
+  const addGlyph = `<span style="display:inline-block;border:2px solid #cfe2df;border-radius:6px;width:20px;height:20px;line-height:17px;text-align:center;font-weight:700;color:#cfe2df;vertical-align:middle">+</span>`;
+
+  let steps;
+  if(isIOS && isIOSChrome){
+    steps = `<p style="color:var(--coral);font-weight:600;margin-bottom:10px">⚠️ On iPhone, installing only works in <b>Safari</b>. Open this page in Safari first, then come back here.</p>`;
+  } else if(isIOS){
+    steps = `
+      <div class="ig-step"><span class="ig-num">1</span><div>Tap the <b>Share</b> button ${shareGlyph} at the bottom of Safari.</div></div>
+      <div class="ig-step"><span class="ig-num">2</span><div>Scroll down and tap <b>Add to Home Screen</b> ${addGlyph}.</div></div>
+      <div class="ig-step"><span class="ig-num">3</span><div>Tap <b>Add</b> in the top-right. Done! 🎉</div></div>`;
+  } else if(isAndroid){
+    steps = `
+      <div class="ig-step"><span class="ig-num">1</span><div>Tap the <b>⋮</b> menu (top-right of Chrome).</div></div>
+      <div class="ig-step"><span class="ig-num">2</span><div>Tap <b>Install app</b> or <b>Add to Home screen</b>.</div></div>
+      <div class="ig-step"><span class="ig-num">3</span><div>Confirm, and it lands on your home screen. 🎉</div></div>`;
+  } else {
+    steps = `
+      <div class="ig-step"><span class="ig-num">1</span><div>In Chrome or Edge, look for the <b>install icon</b> ⊕ in the address bar.</div></div>
+      <div class="ig-step"><span class="ig-num">2</span><div>Or open the <b>⋮</b> menu and choose <b>Install Pompano Deal</b>.</div></div>
+      <div class="ig-step"><span class="ig-num">3</span><div>It opens in its own window like an app. 🎉</div></div>`;
+  }
+
+  showOverlay("inter",`
+    <div style="text-align:center">
+      <div style="font-size:46px">📲</div>
+      <div class="disp" style="font-size:23px;color:var(--gold);margin:4px 0 2px">Get the App</div>
+      <p class="muted small" style="margin-bottom:14px">Add Pompano Deal to your home screen — it opens full-screen, no browser bar, just like a real app.</p>
+      <div style="text-align:left">${steps}</div>
+      <button class="tbtn coral" style="width:100%;margin-top:14px" onclick="document.querySelector('.overlay.inter').remove()">Got it! 🏖️</button>
+    </div>`);
 }
 
 render();
 applyTheme();
-maybeIOSInstallHint();
+
+// First-visit nudge on phones: a gentle, one-time pointer to the always-available
+// "Get the App" button (the button itself never goes away, so this is just a hint).
+(function firstVisitInstallNudge(){
+  if(isStandalone) return;
+  const { isIOS, isAndroid } = platformInfo();
+  if(!isIOS && !isAndroid) return;
+  try{ if(localStorage.getItem("pd_install_nudged")) return; localStorage.setItem("pd_install_nudged","1"); }catch(e){}
+  setTimeout(()=>{
+    if(isStandalone || screen!=="home") return;
+    const d=document.createElement("div");
+    d.style.cssText="position:fixed;left:14px;right:14px;bottom:calc(16px + env(safe-area-inset-bottom));z-index:62;background:#10373e;border:2.5px solid var(--gold);border-radius:16px;padding:12px 14px;box-shadow:0 5px 0 rgba(0,0,0,.4);font-size:14px;display:flex;gap:10px;align-items:center;animation:recapIn .35s ease both";
+    d.innerHTML=`<span style="font-size:24px">📲</span><div style="flex:1">Tip: tap <b>Get the App</b> to add Pompano Deal to your home screen.</div><span id="nudgeX" style="color:var(--gold);font-weight:700;cursor:pointer;padding:4px 8px">✕</span>`;
+    document.body.appendChild(d);
+    d.querySelector("#nudgeX").onclick=()=>d.remove();
+    d.addEventListener("click",(e)=>{ if(e.target.id!=="nudgeX"){ d.remove(); showInstallGuide(); } });
+    setTimeout(()=>d.remove(), 9000);
+  }, 2500);
+})();
 </script>
 </body>
 </html>
