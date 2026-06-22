@@ -10,6 +10,7 @@ import {
   removeHand, placeProp, draw, log, announce, transfer, rentFor, propsIn, isFull, fullColors,
   bldsIn, payAssets, transferAssets, bankTotal, SETS, ORDER, ACT,
 } from "./engine.js";
+import { initTelemetry, record as tRecord, buildReport, isEnabled as tEnabled } from "./telemetry.js";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const app = express();
@@ -24,6 +25,13 @@ const makeToken = customAlphabet("abcdefghijklmnopqrstuvwxyz0123456789", 20); //
 
 /* rooms: code -> { code, hostSid, seats:[{name,isBot,sid,ready}], game, started } */
 const rooms = new Map();
+
+// Mirror of the client quick-phrase buttons (PG + adult) so we can count which
+// ones get used. Free-typed chat that isn't one of these is never recorded.
+const KNOWN_QUICK_PHRASES = new Set([
+  "😂","🔥","👑","💀","🍹","Booyah!","Nice try 😏","You're toast!","Pay up! 💸","No mercy","Snooze you lose","🤡",
+  "🖕","😈","Get wrecked","Pay up, scrub 💸","Cry about it 😭","Skill issue","Stay mad","Womp womp 🤡","Get bodied 💀","Easy money 🤑","Sit down","Cooked 🥵",
+]);
 
 function roomPublic(room) {
   return {
@@ -97,6 +105,8 @@ function pushGameViews(room) {
   if (g && g.winner != null && room.lastWinAnnounced !== g.winner) {
     room.lastWinAnnounced = g.winner;
     io.to(room.code).emit("chat", { name: "🏆 GAME OVER", text: `${g.players[g.winner].name} wins with 3 sets!`, ts: Date.now(), system: true });
+    const durSecs = room.gameStartedAt ? Math.round((Date.now() - room.gameStartedAt) / 1000) : null;
+    tRecord("game_finish", { tag: g.players[g.winner].isBot ? "bot_won" : "human_won", num: durSecs });
   }
 }
 
@@ -171,6 +181,7 @@ io.on("connection", (socket) => {
     socket.join(code);
     socket.data.code = code;
     socket.data.token = token;
+    tRecord("room_create", { tag: pw ? "private" : "open" });
     cb?.({ ok: true, code, token });
     broadcastLobby(room);
   });
@@ -285,6 +296,13 @@ io.on("connection", (socket) => {
     // map seat sids + tokens onto player order (createGame preserves order)
     room.seats.forEach((s, i) => { room.game.players[i].sid = s.sid; room.game.players[i].token = s.token || null; });
     room.started = true;
+    room.gameStartedAt = Date.now();
+    const humans = room.seats.filter((s) => !s.isBot).length;
+    const bots = room.seats.filter((s) => s.isBot).length;
+    tRecord("game_start", { tag: room.botLevel || "medium", num: room.seats.length });
+    tRecord("game_players", { tag: "humans", num: humans });
+    tRecord("game_players", { tag: "bots", num: bots });
+    if (room.adultMode) tRecord("adult_on", {});
     io.to(room.code).emit("started");
     pushGameViews(room);
     pumpBots(room);
@@ -300,6 +318,14 @@ io.on("connection", (socket) => {
     if (room.seats.length < 2) return cb?.({ ok: false, error: "Need at least 2 players." });
     room.game = createGame(room.seats.map((s) => ({ name: s.name, isBot: s.isBot, sid: s.sid })), { botLevel: room.botLevel || "medium", adultMode: !!room.adultMode });
     room.seats.forEach((s, i) => { room.game.players[i].sid = s.sid; room.game.players[i].token = s.token || null; });
+    room.lastWinAnnounced = undefined;
+    room.gameStartedAt = Date.now();
+    tRecord("rematch", { tag: room.botLevel || "medium" });
+    tRecord("game_start", { tag: room.botLevel || "medium", num: room.seats.length });
+    const rh = room.seats.filter((s) => !s.isBot).length, rb = room.seats.filter((s) => s.isBot).length;
+    tRecord("game_players", { tag: "humans", num: rh });
+    tRecord("game_players", { tag: "bots", num: rb });
+    if (room.adultMode) tRecord("adult_on", {});
     io.to(room.code).emit("started");
     io.to(room.code).emit("chat", { name: "📣 PLAY-BY-PLAY", text: "🔄 New game — good luck!", ts: Date.now(), system: true });
     pushGameViews(room);
@@ -512,6 +538,7 @@ io.on("connection", (socket) => {
     const seat = room.seats.find((s) => s.sid === socket.id);
     if (seat) name = seat.name;
     io.to(room.code).emit("chat", { name, text: msg, ts: now });
+    if (KNOWN_QUICK_PHRASES.has(msg)) tRecord("phrase", { tag: msg.slice(0, 40) });
   });
 
   // Emote: a quick reaction that pops above the sender's seat for everyone.
@@ -530,6 +557,7 @@ io.on("connection", (socket) => {
     const seatIdx = room.seats.findIndex((s) => s.sid === socket.id && !s.isBot);
     if (seatIdx < 0) return;
     io.to(room.code).emit("emote", { seat: seatIdx, emote: e, ts: now });
+    tRecord("emote", { tag: e });
     cb?.({ ok: true });
   });
 
@@ -612,6 +640,84 @@ function maybeAutoSkip(room) {
 
 app.get("/healthz", (_, res) => res.send("ok"));
 
+// Telemetry report — protected by a secret key in the query string.
+// Open https://your-url/report?key=YOURKEY to view aggregate stats.
+// Set REPORT_KEY in the environment; if unset, the page is disabled.
+app.get("/report", async (req, res) => {
+  const key = process.env.REPORT_KEY;
+  if (!key) return res.status(404).send("Report not configured.");
+  if (req.query.key !== key) return res.status(403).send("Forbidden.");
+  if (!tEnabled()) return res.send("<h2>Telemetry is off</h2><p>DATABASE_URL is not set, so no stats are being collected yet.</p>");
+  try {
+    const r = await buildReport();
+    res.set("Content-Type", "text/html").send(renderReportHTML(r));
+  } catch (e) {
+    res.status(500).send("Error building report: " + e.message);
+  }
+});
+// JSON variant for programmatic access.
+app.get("/report.json", async (req, res) => {
+  const key = process.env.REPORT_KEY;
+  if (!key || req.query.key !== key) return res.status(403).json({ error: "forbidden" });
+  if (!tEnabled()) return res.json({ enabled: false });
+  try { res.json(await buildReport()); }
+  catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+function renderReportHTML(r) {
+  const fmtSecs = (s) => s ? `${Math.floor(s / 60)}m ${s % 60}s` : "—";
+  const rows = (arr, label) => arr && arr.length
+    ? arr.map((x) => `<tr><td>${esc(x.item || x.level)}</td><td style="text-align:right">${x.c}</td></tr>`).join("")
+    : `<tr><td colspan="2" style="color:#888">No ${label} yet</td></tr>`;
+  return `<!doctype html><html><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/>
+  <title>Pompano Deal — Stats</title><style>
+    body{font-family:system-ui,sans-serif;background:#0c2b2f;color:#e8f0ef;margin:0;padding:24px;max-width:760px;margin:0 auto}
+    h1{color:#00d8c8;font-size:24px} h2{color:#ffd84d;font-size:16px;margin-top:26px;border-bottom:1px solid #1f5a60;padding-bottom:4px}
+    .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-top:10px}
+    .card{background:#0f3339;border:1px solid #1f5a60;border-radius:12px;padding:14px}
+    .big{font-size:28px;font-weight:700;color:#fff} .lbl{font-size:12px;color:#9fc2bd;text-transform:uppercase;letter-spacing:1px}
+    table{width:100%;border-collapse:collapse;margin-top:8px} td{padding:5px 8px;border-bottom:1px solid #143337}
+    .muted{color:#7fa8a2;font-size:12px}
+  </style></head><body>
+    <h1>🏖️ Pompano Deal — Stats</h1>
+    <p class="muted">Generated ${esc(r.generatedAt)} · lifetime totals persist across restarts</p>
+
+    <h2>Games</h2>
+    <div class="grid">
+      <div class="card"><div class="lbl">Started today</div><div class="big">${r.games.startedToday}</div></div>
+      <div class="card"><div class="lbl">Started (7d)</div><div class="big">${r.games.started7d}</div></div>
+      <div class="card"><div class="lbl">Started all-time</div><div class="big">${r.games.startedAll}</div></div>
+      <div class="card"><div class="lbl">Finished all-time</div><div class="big">${r.games.finishedAll}</div></div>
+    </div>
+
+    <h2>Players (all-time)</h2>
+    <div class="grid">
+      <div class="card"><div class="lbl">Human seats</div><div class="big">${r.players.humansAll}</div></div>
+      <div class="card"><div class="lbl">Bot seats</div><div class="big">${r.players.botsAll}</div></div>
+      <div class="card"><div class="lbl">Peak concurrent (today)</div><div class="big">${r.peakConcurrent.today}</div></div>
+      <div class="card"><div class="lbl">Peak concurrent (all)</div><div class="big">${r.peakConcurrent.allTime}</div></div>
+    </div>
+
+    <h2>Game feel</h2>
+    <div class="grid">
+      <div class="card"><div class="lbl">Avg length (7d)</div><div class="big">${fmtSecs(r.avgGameSeconds.last7d)}</div></div>
+      <div class="card"><div class="lbl">Avg length (all)</div><div class="big">${fmtSecs(r.avgGameSeconds.all)}</div></div>
+      <div class="card"><div class="lbl">Rematches</div><div class="big">${r.rematches}</div></div>
+      <div class="card"><div class="lbl">Adult-mode games</div><div class="big">${r.adultModeGames}</div></div>
+    </div>
+
+    <h2>Bot difficulty mix</h2>
+    <table>${rows(r.botDifficultyMix, "games")}</table>
+
+    <h2>Top emotes</h2>
+    <table>${rows(r.topEmotes, "emotes")}</table>
+
+    <h2>Top quick-phrases</h2>
+    <table>${rows(r.topPhrases, "phrases")}</table>
+  </body></html>`;
+}
+function esc(s) { return String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"); }
+
 // Periodic sweep: reap stale rooms so the in-memory Map doesn't grow unbounded.
 // - Lobbies idle > 30 min, or finished games idle > 15 min, or rooms with no
 //   connected humans idle > 5 min, get deleted (and their timers cleared).
@@ -633,6 +739,14 @@ setInterval(() => {
   }
 }, 5 * 60 * 1000); // every 5 minutes
 
+// Sample concurrent connected humans every 2 minutes for the peak metric.
+setInterval(() => {
+  let humans = 0;
+  for (const [, room] of rooms) humans += room.seats.filter((s) => !s.isBot && s.sid).length;
+  if (humans > 0) tRecord("concurrent", { num: humans });
+}, 2 * 60 * 1000);
+
 httpServer.listen(PORT, () => {
   console.log(`Pompano Deal server running on port ${PORT}`);
+  initTelemetry();
 });
