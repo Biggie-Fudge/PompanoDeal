@@ -103,7 +103,7 @@ export function buildDeck() {
   });
   for (let i = 0; i < 2; i++) d.push({ id: nid(), kind: "wild", colors: "all", value: 0, color: null });
   [["dealbreaker", 2], ["justsayno", 3], ["slydeal", 3], ["forceddeal", 4], ["debtcollector", 3],
-   ["birthday", 3], ["passgo", 9], ["house", 3], ["hotel", 2], ["doublerent", 2]].forEach(([a, n]) => {
+   ["birthday", 3], ["passgo", 10], ["house", 3], ["hotel", 3], ["doublerent", 2]].forEach(([a, n]) => {
     for (let i = 0; i < n; i++) d.push({ id: nid(), kind: "action", action: a, value: ACT[a].v });
   });
   [["pink", "orange"], ["red", "yellow"], ["green", "darkblue"], ["brown", "lightblue"], ["transit", "utility"]].forEach((cols) => {
@@ -155,6 +155,20 @@ export function announce(g, { kind, actor, target, impact, big }) {
     actor: actor != null ? g.players[actor]?.name : null,
     target: target != null ? g.players[target]?.name : null,
     impact: impact || "",
+    big: !!big,
+  };
+}
+
+// A generic on-screen banner for custom notifications (not tied to an action card).
+// Renders title + subtitle + emoji. Use for milestone/flavor alerts.
+export function banner(g, { title, subtitle, emoji, big }) {
+  g.announceSeq = (g.announceSeq || 0) + 1;
+  g.announce = {
+    seq: g.announceSeq,
+    kind: "banner",
+    bannerTitle: title || "",
+    bannerSubtitle: subtitle || "",
+    bannerEmoji: emoji || "📣",
     big: !!big,
   };
 }
@@ -217,6 +231,17 @@ export function cardLabel(c) {
 }
 export function checkWin(g) {
   if (g.winner != null) return;
+  // First complete set anywhere on the table → warn everyone Deal Breaker matters now.
+  if (!g.firstSetDone) {
+    for (let i = 0; i < g.players.length; i++) {
+      if (fullColors(g.players[i]).length >= 1) {
+        g.firstSetDone = true;
+        log(g, `🚨 ${g.players[i].name} completed the first set — Deal Breaker is in play!`);
+        banner(g, { title: "Deal Breaker is in Play!", subtitle: `${g.players[i].name} completed the first set`, emoji: "💥", big: true });
+        break;
+      }
+    }
+  }
   g.players.forEach((p, i) => {
     if (fullColors(p).length >= 3) {
       g.winner = i;
@@ -358,7 +383,21 @@ export function endTurn(g) {
       return;
     }
   }
+  // End-of-turn flavor alerts for the player whose turn just ended.
+  endOfTurnAlerts(g, p);
   advance(g);
+}
+
+// FRESHIES (emptied hand) / NO MONIES (empty bank) alerts. Safe to call once per
+// turn-end. Only one banner fires (empty hand takes priority since it's rarer).
+export function endOfTurnAlerts(g, p) {
+  if (p.hand.length === 0) {
+    log(g, `🎉 ${p.name} emptied their hand — FRESHIES next deal!`);
+    banner(g, { title: `${p.name} gets FRESHIES!`, subtitle: "Emptied their hand — full 5-card redraw next turn", emoji: "🃏" });
+  } else if (bankTotal(p) === 0) {
+    log(g, `😬 ${p.name} ended with no money — NO MONIES!`);
+    banner(g, { title: `${p.name}: NO MONIES`, subtitle: "Ended the turn with an empty bank", emoji: "💸" });
+  }
 }
 
 /* ---------------- bots ---------------- */
@@ -426,7 +465,9 @@ export function botStep(g) {
     else col = c.colors.filter((cc) => !isFull(p, cc)).sort((a, b) => (SETS[a].size - propsIn(p, a).length) - (SETS[b].size - propsIn(p, b).length))[0] || c.colors[0];
     c.color = col;
     removeHand(p, c.id); placeProp(p, c); g.plays--;
-    log(g, `${p.name} plays a wild as ${SETS[col].label}.`); checkWin(g); return true;
+    log(g, `${p.name} plays a wild as ${SETS[col].label}.`);
+    announce(g, { kind: "wild", actor: i, impact: `Wild → ${SETS[col].label}` });
+    checkWin(g); return true;
   }
 
   c = (Math.random() < aggression) ? p.hand.find((x) => x.action === "dealbreaker") : null;

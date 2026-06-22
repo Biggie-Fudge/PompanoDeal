@@ -7,7 +7,7 @@ import { fileURLToPath } from "url";
 import { dirname, join } from "path";
 import {
   createGame, viewFor, step, endTurn, advance, botStep, checkWin,
-  removeHand, placeProp, draw, log, announce, transfer, rentFor, propsIn, isFull, fullColors,
+  removeHand, placeProp, draw, log, announce, banner, transfer, endOfTurnAlerts, rentFor, propsIn, isFull, fullColors,
   bldsIn, payAssets, transferAssets, bankTotal, SETS, ORDER, ACT,
 } from "./engine.js";
 import { initTelemetry, record as tRecord, buildReport, isEnabled as tEnabled } from "./telemetry.js";
@@ -99,6 +99,8 @@ function pushGameViews(room) {
     else if (a.kind === "birthday") line = `🎂 It's ${a.actor}'s birthday — everyone pays!`;
     else if (a.kind === "passgo") line = `🎲 ${a.actor} hits Pass Go`;
     else if (a.kind === "house" || a.kind === "hotel") line = `🏠 ${a.actor} ${a.impact}`;
+    else if (a.kind === "wild") line = `🌈 ${a.actor} plays a wild (${a.impact})`;
+    else if (a.kind === "banner") line = `${a.bannerEmoji || "📣"} ${a.bannerTitle}`;
     if (line) io.to(room.code).emit("chat", { name: "📣 PLAY-BY-PLAY", text: line, ts: Date.now(), system: true });
   }
   // Announce the winner once.
@@ -365,7 +367,7 @@ io.on("connection", (socket) => {
     if (card.kind === "prop") { removeHand(p, cardId); placeProp(p, card); g.plays--; log(g, `${p.name} plays ${card.name}.`); return; }
     if (card.kind === "wild") {
       const col = (card.colors === "all" ? ORDER : card.colors).includes(as) ? as : (card.colors === "all" ? "pink" : card.colors[0]);
-      removeHand(p, cardId); card.color = col; placeProp(p, card); g.plays--; log(g, `${p.name} plays a wild as ${SETS[col].label}.`); return;
+      removeHand(p, cardId); card.color = col; placeProp(p, card); g.plays--; log(g, `${p.name} plays a wild as ${SETS[col].label}.`); announce(g, { kind: "wild", actor: me, impact: `Wild → ${SETS[col].label}` }); return;
     }
     // Rent or action card banked as money (any non-property card with a value).
     if (as === "bank") {
@@ -518,7 +520,7 @@ io.on("connection", (socket) => {
     if (valid.length !== g.inter.need) return cb?.({ ok: false, error: `Discard exactly ${g.inter.need} card(s) from your hand.` });
     valid.forEach((id) => { const c = p.hand.find((x) => x.id === id); if (c) { p.hand = p.hand.filter((x) => x.id !== id); g.discard.push(c); } });
     log(g, `${p.name} discards down to 7.`);
-    g.inter = null; advance(g);
+    g.inter = null; endOfTurnAlerts(g, p); advance(g);
     pushGameViews(room); pumpBots(room);
     cb?.({ ok: true });
   });
