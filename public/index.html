@@ -238,6 +238,44 @@ function showTransfer(t){
   setTimeout(()=>chip.remove(), 1200);
 }
 function showAnnounce(a){
+  // Generic banner notification (milestones / flavor alerts) — simple centered card.
+  if(a.kind==="banner"){
+    const d=document.createElement("div");
+    d.className="overlay announce-overlay";
+    const bigBan=a.big;
+    d.style.cssText=`position:fixed;inset:0;z-index:70;display:flex;align-items:center;justify-content:center;padding:16px;${bigBan?'animation:flashbg 1s ease forwards':'background:rgba(5,15,17,.55)'}`;
+    d.innerHTML=`
+      <div class="${bigBan?'announce-big announce-shake':'announce-card'}" style="text-align:center;max-width:380px">
+        <div style="font-size:${bigBan?72:60}px;filter:drop-shadow(3px 4px 0 rgba(0,0,0,.4));animation:mascotPop .5s cubic-bezier(.2,1.2,.3,1) both">${a.bannerEmoji||"📣"}</div>
+        <div style="margin-top:10px;background:#10373e;border:3px solid ${bigBan?'var(--coral)':'var(--gold)'};border-radius:18px;padding:14px 20px;box-shadow:0 5px 0 rgba(0,0,0,.4)">
+          <div class="disp" style="font-size:${bigBan?26:22}px;color:${bigBan?'#fff':'var(--gold)'};letter-spacing:.5px">${esc(a.bannerTitle||"")}</div>
+          ${a.bannerSubtitle?`<div class="muted" style="font-weight:600;margin-top:4px;font-size:14px">${esc(a.bannerSubtitle)}</div>`:''}
+        </div>
+      </div>`;
+    document.body.appendChild(d);
+    setTimeout(()=>{ d.style.animation="popOut .35s ease forwards"; setTimeout(()=>d.remove(),350); }, 4000);
+    d.onclick=()=>d.remove();
+    return;
+  }
+  // Wild card played — light, quick announcement (no card visual needed).
+  if(a.kind==="wild"){
+    const d=document.createElement("div");
+    d.className="overlay announce-overlay";
+    d.style.cssText="position:fixed;inset:0;z-index:70;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(5,15,17,.45)";
+    d.innerHTML=`
+      <div class="announce-card" style="text-align:center;max-width:340px">
+        <div style="font-size:54px;filter:drop-shadow(3px 4px 0 rgba(0,0,0,.4));animation:mascotPop .5s cubic-bezier(.2,1.2,.3,1) both">🌈</div>
+        <div style="margin-top:8px;background:#10373e;border:3px solid #2a6a70;border-radius:18px;padding:12px 18px;box-shadow:0 5px 0 rgba(0,0,0,.4)">
+          <div style="font-weight:700;font-size:16px;color:#fff">${esc(a.actor||"")}</div>
+          <div class="disp" style="font-size:19px;color:var(--gold);margin:2px 0">WILD CARD</div>
+          <div class="muted" style="font-weight:600">${esc(a.impact||"")}</div>
+        </div>
+      </div>`;
+    document.body.appendChild(d);
+    setTimeout(()=>{ d.style.animation="popOut .35s ease forwards"; setTimeout(()=>d.remove(),350); }, 3000);
+    d.onclick=()=>d.remove();
+    return;
+  }
   // build the action card visual from the action key
   const isAction = ACT[a.kind] !== undefined;
   const big = a.big; // Deal Breaker / Just Say No
@@ -348,6 +386,8 @@ function sfxForAnnounce(kind){
   if(kind==="dealbreaker"||kind==="justsayno") return SFX.big();
   if(kind==="slydeal"||kind==="forceddeal") return SFX.steal();
   if(kind==="rent"||kind==="debtcollector"||kind==="birthday") return SFX.rent();
+  if(kind==="banner") return SFX.big();
+  if(kind==="wild") return SFX.coin();
   return SFX.play();
 }
 const el = document.getElementById("app");
@@ -662,7 +702,6 @@ function renderGame(){
       </div>
       <div class="row" style="gap:6px;align-items:center">
         <span style="font-weight:700;font-size:14px">${cur.name}${G.cur===meIdx?" (you)":""}'s turn</span>
-        <span class="row" style="gap:4px">${[0,1,2].map(n=>`<span style="width:13px;height:13px;border-radius:50%;background:${n<G.plays?'radial-gradient(circle at 35% 30%,#ffe98f,var(--gold))':'#1c474d'};border:2px solid ${n<G.plays?'var(--goldd)':'#143337'}"></span>`).join("")}</span>
         <button class="tbtn slate" style="padding:6px 10px;font-size:14px;min-height:auto" onclick="window._mute()" title="Sound">${soundOn?'🔊':'🔇'}</button>
         <button class="tbtn slate" style="padding:6px 10px;font-size:14px;min-height:auto" onclick="window._dark()" title="Theme">${darkMode?'☀️':'🌙'}</button>
       </div>
@@ -680,8 +719,8 @@ function renderGame(){
     <div class="log" style="margin-bottom:10px">${G.log.map((m,i)=>`<div style="opacity:${i===0?1:.6}">${m}</div>`).join("")}</div>
 
     <div class="panel" data-seat="${meIdx}" style="border:3px solid rgba(0,161,155,.55)">
-      <div class="row" style="justify-content:space-between;margin-bottom:8px">
-        <span style="font-weight:700">🧑 ${my.name} <span class="gold small">bank $${bankTotal(my)}M</span></span>
+      <div class="row" style="justify-content:space-between;margin-bottom:8px;flex-wrap:wrap;gap:8px">
+        <span style="font-weight:700">🧑 ${my.name} <span class="gold small">bank $${bankTotal(my)}M</span>${G.cur===meIdx?`<span class="row" style="display:inline-flex;gap:4px;margin-left:8px;vertical-align:middle">${[0,1,2].map(n=>`<span style="width:14px;height:14px;border-radius:50%;background:${n<G.plays?'radial-gradient(circle at 35% 30%,#ffe98f,var(--gold))':'#1c474d'};border:2px solid ${n<G.plays?'var(--goldd)':'#143337'}"></span>`).join("")}</span><span class="muted small" style="margin-left:5px">${G.plays} ${G.plays===1?'play':'plays'} left</span>`:''}</span>
         ${G.cur===meIdx?`<button class="tbtn ${G.plays===0?'coral':'slate'}" ${myTurn?'':'disabled'} onclick="window._end()">End turn${my.handCount>7?` (discard ${my.handCount-7})`:''}</button>`:''}
       </div>
       <div class="row" style="gap:12px;margin-bottom:10px;align-items:flex-start">
