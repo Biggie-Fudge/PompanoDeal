@@ -375,7 +375,7 @@ function toggleChat(){ chatOpen=!chatOpen; if(chatOpen) chatUnread=0; renderChat
 /* ============ emotes ============ */
 const EMOTES_PG = ["😂","🔥","👑","💀","🍹","🤡","😎","😱","🎉","🫡"];
 const EMOTES_ADULT = ["🖕","🍑","🍆","💦","🥵","😈","🤬","🍌","👅","🥴"];
-function currentEmotes(){ return (G && G.adultMode) ? EMOTES_PG.concat(EMOTES_ADULT) : EMOTES_PG; }
+function currentEmotes(){ return (G && G.adultMode) ? EMOTES_ADULT : EMOTES_PG; }
 function sendEmote(e){ socket.emit("emote",{emote:e},()=>{}); }
 socket.on("emote",(m)=>{
   if(soundOn) SFX.coin();
