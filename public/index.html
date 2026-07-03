@@ -25,6 +25,7 @@
   html,body{margin:0;background:radial-gradient(1100px 650px at 50% -10%, #2c948c, #0c2b2f);min-height:100vh;font-family:var(--font);color:#e8f0ef;-webkit-tap-highlight-color:transparent}
   body.nightpompano{background:radial-gradient(1100px 650px at 50% -10%, #16302f, #05100f)}
   body.nightpompano .panel,body.nightpompano [data-seat]{filter:brightness(.82)}
+  .theme-stripes{height:6px;border-radius:6px;margin-bottom:10px;background:repeating-linear-gradient(90deg,var(--coral) 0,var(--coral) 24px,var(--face) 24px,var(--face) 48px);box-shadow:0 2px 0 rgba(0,0,0,.3)}
   .wrap{max-width:1000px;margin:0 auto;padding:16px;padding-top:max(16px,env(safe-area-inset-top));padding-bottom:max(16px,env(safe-area-inset-bottom))}
   .disp{font-family:var(--disp);letter-spacing:.5px}
   .tbtn{border:2.5px solid rgba(7,20,22,.55);box-shadow:0 3px 0 rgba(7,20,22,.45);border-radius:14px;cursor:pointer;font-family:var(--font);font-weight:700;padding:11px 18px;font-size:15px;color:#fff;transition:transform .08s}
@@ -388,6 +389,28 @@ let handZoomed = (typeof window!=="undefined" && window.innerWidth < 560); // bi
 let lastRecapSeq = 0, lastTransferSeq = 0;
 let soundOn = (()=>{ try{ return localStorage.getItem("pd_mute")!=="1"; }catch(e){ return true; } })();
 let darkMode = (()=>{ try{ return localStorage.getItem("pd_dark")==="1"; }catch(e){ return false; } })();
+
+/* ============ themes (server-driven, global) ============ */
+// Default theme object mirrors the base look so nothing depends on the fetch.
+let THEME = {
+  id:"default", name:"Pompano Beach", vars:{}, bg:null,
+  tagline:"Play live with friends anywhere · first to 3 sets wins",
+  titleTop:"", winEmoji:"🏆", edition:"", stripes:false, titleColors:null,
+};
+function applyServerTheme(t){
+  if(!t || typeof t!=="object") return;
+  THEME = Object.assign({}, THEME, t);
+  const root = document.documentElement;
+  // Apply CSS variable overrides (empty for default → base stylesheet used as-is).
+  Object.entries(THEME.vars||{}).forEach(([k,v])=>root.style.setProperty(k, v));
+  // Background override.
+  if(THEME.bg){ document.body.style.background = THEME.bg; }
+  else { document.body.style.background = ""; }
+  // Re-render so themed strings (title, tagline, edition) show up.
+  try{ render(); }catch(e){}
+}
+// Fetch active theme once on load; global for everyone. Silent no-op on failure.
+fetch("theme.json", {cache:"no-store"}).then(r=>r.json()).then(applyServerTheme).catch(()=>{});
 const isStandalone = (typeof window!=="undefined") && (window.matchMedia("(display-mode: standalone)").matches || window.navigator.standalone === true);
 
 /* ============ sound effects (Web Audio, no files) ============ */
@@ -598,12 +621,21 @@ function renderHome(){
   el.innerHTML = `
    <div style="max-width:520px;margin:5vh auto 0">
     <div style="text-align:center;margin-bottom:6px">
-      ${"POMPANO".split("").map((k,i)=>`<span class="kc" style="background:var(--face);color:var(--ink);animation-delay:${i*0.08}s">${k}</span>`).join(" ")}
+      ${THEME.titleTop?`<div style="font-size:30px;letter-spacing:4px;margin-bottom:6px">${THEME.titleTop}</div>`:''}
+      ${"POMPANO".split("").map((k,i)=>{
+        const tc=THEME.titleColors&&THEME.titleColors.pompano;
+        if(tc){const bg=tc[i%tc.length];const fg=(bg.toLowerCase()==='#fffdf7'||bg.toLowerCase()==='#ffffff'||bg.toLowerCase()==='#fbffff'||bg.toLowerCase()==='#f7f0ff')?'#1a2a66':'#fff';return `<span class="kc" style="background:${bg};color:${fg};animation-delay:${i*0.08}s">${k}</span>`;}
+        return `<span class="kc" style="background:var(--face);color:var(--ink);animation-delay:${i*0.08}s">${k}</span>`;
+      }).join(" ")}
       <div style="height:8px"></div>
-      ${"DEAL".split("").map((k,i)=>`<span class="kc" style="background:var(--teal);color:#fff;animation-delay:${(i+7)*0.08}s">${k}</span>`).join(" ")}
+      ${"DEAL".split("").map((k,i)=>{
+        const tc=THEME.titleColors&&THEME.titleColors.deal;
+        const bg=tc?tc[i%tc.length]:'var(--teal)';
+        return `<span class="kc" style="background:${bg};color:#fff;animation-delay:${(i+7)*0.08}s">${k}</span>`;
+      }).join(" ")}
     </div>
     <div style="text-align:center;margin:-4px 0 2px;filter:drop-shadow(3px 5px 0 rgba(0,0,0,.35))">${mascotSVG(150,"toast")}</div>
-    <p style="text-align:center" class="muted">Play live with friends anywhere · first to 3 sets wins</p>
+    <p style="text-align:center" class="muted">${THEME.tagline||"Play live with friends anywhere · first to 3 sets wins"}</p>
     <div class="panel">
       <label class="muted small">YOUR NAME</label>
       <input id="nm" maxlength="16" placeholder="e.g. René" value="${me.name.replace(/"/g,'&quot;')}" style="margin:6px 0 12px" />
@@ -776,11 +808,12 @@ function renderGame(){
   const others=G.players.map((p,i)=>({p,i})).filter(o=>o.i!==meIdx);
 
   el.innerHTML = `
+    ${THEME.stripes?'<div class="theme-stripes"></div>':''}
     <div class="row game-header" style="justify-content:space-between;margin-bottom:10px;gap:8px">
       <div class="row" style="gap:6px">
         <span class="kc" style="width:30px;height:30px;font-size:15px;background:var(--face);color:var(--ink);animation:none">P</span>
         <span class="kc" style="width:30px;height:30px;font-size:15px;background:var(--teal);color:#fff;animation:none">D</span>
-        <span class="muted small hdr-meta" style="margin-left:6px">Deck ${G.deckCount} · Discard ${G.discardCount}</span>
+        <span class="muted small hdr-meta" style="margin-left:6px">${THEME.edition?THEME.edition+' · ':''}Deck ${G.deckCount} · Discard ${G.discardCount}</span>
       </div>
       <div class="row" style="gap:6px;align-items:center">
         <span style="font-weight:700;font-size:14px">${cur.name}${G.cur===meIdx?" (you)":""}'s turn</span>
@@ -869,7 +902,7 @@ function renderInter(){
     const w=G.players[G.winner];
     const amHost = lobby && lobby.hostSid===socket.id;
     showOverlay("inter",`<div style="text-align:center;padding:8px">
-      <div style="font-size:54px">🏆</div>
+      <div style="font-size:54px">${THEME.winEmoji||"🏆"}</div>
       <div class="disp" style="font-size:30px;margin:6px 0">${w.name} WINS!</div>
       <div class="row" style="justify-content:center;margin:8px 0">${setChips(w)}</div>
       ${amHost?`<button class="tbtn teal disp" style="font-size:18px;margin-bottom:8px;width:100%" onclick="window._rematch()">🔄 REMATCH</button>`:`<p class="muted small" style="margin-bottom:8px">Waiting for host to start a rematch…</p>`}
