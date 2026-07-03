@@ -170,11 +170,41 @@ function cardLabel(c){if(!c)return"card";if(c.kind==="money")return"$"+c.value+"
 /* ============ beach-tycoon mascot (original SVG) ============ */
 function mascotSVG(size, mood){
   // mood: "toast" (default), "smug", "shock"
+  // When the active theme requests it (THEME.mascot === "unclesam"), the beach
+  // tycoon gets Uncle Sam styling: star-spangled hat, white goatee, patriotic suit.
   const s=size||150;
+  const uncleSam = (typeof THEME!=="undefined" && THEME && THEME.mascot==="unclesam");
   const brow = mood==="shock" ? `<path d="M126 150 q10 -8 20 -3 M174 147 q10 -5 20 3" stroke="#3a2a1a" stroke-width="4" fill="none" stroke-linecap="round"/>` : "";
   const mouth = mood==="shock"
     ? `<ellipse cx="160" cy="205" rx="13" ry="16" fill="#7a2a26"/>`
     : `<path d="M138 198 q22 26 44 0 q-22 10 -44 0Z" fill="#7a2a26"/>`;
+  // Uncle Sam adds a white chin goatee beneath the mouth.
+  const goatee = uncleSam
+    ? `<path d="M144 210 q16 22 32 0 q-4 26 -16 30 q-12 -4 -16 -30Z" fill="#fbfbf6" stroke="#d8d2c2" stroke-width="1.5"/>`
+    : "";
+  // Body/suit colors: beach teal by default, patriotic navy blazer for Uncle Sam.
+  const bodyFill = uncleSam ? "#1a2a66" : "#1f7a8c";
+  const stripe = uncleSam
+    ? `<path d="M160 250 l0 60" stroke="#fbfbf6" stroke-width="4" opacity=".9"/><path d="M126 262 l6 -8 8 10 8 -10 8 10 8 -10 8 10 8 -10 6 8" stroke="#d21f3c" stroke-width="6" fill="none" stroke-linecap="round" opacity=".9"/>`
+    : `<path d="M126 262 l6 -8 8 10 8 -10 8 10 8 -10 8 10 8 -10 6 8" stroke="#ff5d52" stroke-width="6" fill="none" stroke-linecap="round" opacity=".85"/>`;
+  // Bow tie for Uncle Sam at the neck.
+  const bowtie = uncleSam
+    ? `<g transform="translate(160 244)"><path d="M0 0 L-16 -8 L-16 8 Z" fill="#d21f3c"/><path d="M0 0 L16 -8 L16 8 Z" fill="#d21f3c"/><circle cx="0" cy="0" r="4" fill="#fbfbf6"/></g>`
+    : "";
+  // Hat: beach top hat by default, star-spangled Uncle Sam hat when patriotic.
+  const hat = uncleSam ? `
+    <ellipse cx="160" cy="128" rx="76" ry="16" fill="#1a2a66"/>
+    <path d="M118 128 q0 -66 4 -76 q38 -10 76 0 q4 10 4 76 Z" fill="#fbfbf6"/>
+    <path d="M120 96 q38 -9 80 0 l0 8 q-40 -9 -80 0 Z" fill="#d21f3c"/>
+    <path d="M120 82 q38 -9 80 0 l0 8 q-40 -9 -80 0 Z" fill="#d21f3c"/>
+    <path d="M119 110 q40 -9 82 0 l0 8 q-42 -9 -82 0 Z" fill="#d21f3c"/>
+    <path d="M117 124 q42 -9 86 0 l0 8 q-44 -9 -86 0 Z" fill="#d21f3c"/>
+    <rect x="115" y="52" width="90" height="24" rx="4" fill="#1a2a66"/>
+    <g fill="#fff"><circle cx="132" cy="64" r="2.6"/><circle cx="148" cy="60" r="2.6"/><circle cx="164" cy="64" r="2.6"/><circle cx="180" cy="60" r="2.6"/><circle cx="196" cy="64" r="2.6"/></g>
+  ` : `
+    <ellipse cx="160" cy="128" rx="74" ry="16" fill="url(#hat)"/>
+    <path d="M118 128 q0 -64 4 -74 q38 -10 76 0 q4 10 4 74 Z" fill="url(#hat)"/>
+    <rect x="116" y="120" width="88" height="14" rx="4" fill="#e0352a"/>`;
   return `<svg viewBox="0 0 320 340" width="${s}" height="${s*1.06}" xmlns="http://www.w3.org/2000/svg">
     <defs>
       <radialGradient id="sun" cx="50%" cy="40%" r="70%"><stop offset="0%" stop-color="#ffe9a8"/><stop offset="100%" stop-color="#ffcf5e"/></radialGradient>
@@ -182,9 +212,9 @@ function mascotSVG(size, mood){
     </defs>
     <!-- palm + sand vibe behind -->
     <ellipse cx="160" cy="320" rx="120" ry="16" fill="#e9d59c" opacity=".5"/>
-    <!-- body / beach shorts -->
-    <path d="M118 250 q42 26 84 0 l8 56 q-50 22 -100 0Z" fill="#1f7a8c"/>
-    <path d="M126 262 l6 -8 8 10 8 -10 8 10 8 -10 8 10 8 -10 6 8" stroke="#ff5d52" stroke-width="6" fill="none" stroke-linecap="round" opacity=".85"/>
+    <!-- body / outfit -->
+    <path d="M118 250 q42 26 84 0 l8 56 q-50 22 -100 0Z" fill="${bodyFill}"/>
+    ${stripe}
     <!-- arms -->
     <path d="M120 250 q-34 6 -44 34" stroke="#f0c08a" stroke-width="20" fill="none" stroke-linecap="round"/>
     <path d="M200 250 q40 -2 52 -34" stroke="#f0c08a" stroke-width="20" fill="none" stroke-linecap="round"/>
@@ -198,6 +228,7 @@ function mascotSVG(size, mood){
     </g>
     <!-- neck + head -->
     <rect x="146" y="232" width="28" height="22" fill="#f0c08a"/>
+    ${bowtie}
     <circle cx="160" cy="180" r="62" fill="url(#sun)" stroke="#e0a96b" stroke-width="2"/>
     <circle cx="160" cy="180" r="62" fill="#f3c892"/>
     <!-- ears -->
@@ -213,10 +244,8 @@ function mascotSVG(size, mood){
     <!-- big white mustache -->
     <path d="M122 196 q20 -16 38 -4 q18 -12 38 4 q-18 22 -38 10 q-20 12 -38 -10Z" fill="#fbfbf6" stroke="#d8d2c2" stroke-width="1.5"/>
     ${mouth}
-    <!-- top hat -->
-    <ellipse cx="160" cy="128" rx="74" ry="16" fill="url(#hat)"/>
-    <path d="M118 128 q0 -64 4 -74 q38 -10 76 0 q4 10 4 74 Z" fill="url(#hat)"/>
-    <rect x="116" y="120" width="88" height="14" rx="4" fill="#e0352a"/>
+    ${goatee}
+    ${hat}
   </svg>`;
 }
 
@@ -836,7 +865,10 @@ function renderGame(){
     <div class="panel" data-seat="${meIdx}" style="border:3px solid rgba(0,161,155,.55)">
       <div class="row" style="justify-content:space-between;margin-bottom:8px;flex-wrap:wrap;gap:8px">
         <span style="font-weight:700">🧑 ${my.name} <span class="gold small">bank $${bankTotal(my)}M</span>${G.cur===meIdx?`<span class="row" style="display:inline-flex;gap:4px;margin-left:8px;vertical-align:middle">${[0,1,2].map(n=>`<span style="width:14px;height:14px;border-radius:50%;background:${n<G.plays?'radial-gradient(circle at 35% 30%,#ffe98f,var(--gold))':'#1c474d'};border:2px solid ${n<G.plays?'var(--goldd)':'#143337'}"></span>`).join("")}</span><span class="muted small" style="margin-left:5px">${G.plays} ${G.plays===1?'play':'plays'} left</span>`:''}</span>
-        ${G.cur===meIdx?`<button class="tbtn ${G.plays===0?'coral':'slate'}" ${myTurn?'':'disabled'} onclick="window._end()">End turn${my.handCount>7?` (discard ${my.handCount-7})`:''}</button>`:''}
+        <div class="row" style="gap:6px">
+          ${G.canUndoBank?`<button class="tbtn slate" style="border:2px solid var(--gold)" onclick="window._undoBank()" title="Take that card back">↩️ Undo bank</button>`:''}
+          ${G.cur===meIdx?`<button class="tbtn ${G.plays===0?'coral':'slate'}" ${myTurn?'':'disabled'} onclick="window._end()">End turn${my.handCount>7?` (discard ${my.handCount-7})`:''}</button>`:''}
+        </div>
       </div>
       <div class="row" style="gap:12px;margin-bottom:10px;align-items:flex-start">
         ${ORDER.filter(c=>(my.props[c]||[]).length>0).map(c=>`
@@ -857,6 +889,7 @@ function renderGame(){
     <div style="height:calc(108px + env(safe-area-inset-bottom))"></div>
   `;
   window._end=endTurn;
+  window._undoBank=()=>{ if(soundOn) SFX.coin(); socket.emit("undoBank",{},ack); };
   updateActionTicker();
   el.querySelectorAll(".emote-bar button").forEach(btn=>btn.onclick=()=>sendEmote(btn.dataset.emote));
   window._zoom=()=>{ handZoomed=!handZoomed; render(); };
@@ -921,10 +954,18 @@ function renderInter(){
       <div class="muted small" style="text-transform:uppercase;letter-spacing:2px;margin:6px 0 4px;color:var(--coral)">${esc(th.kind)} incoming</div>
       <div class="disp" style="font-size:22px;line-height:1.2;margin-bottom:4px;color:#fff">${esc(th.attacker)} ${esc(th.verb)}<br><span style="color:var(--gold)">${esc(th.what)}</span></div>
       <p class="muted small" style="margin:8px 0 16px">${esc(summary)}</p>
-      <button class="tbtn coral jsn-pulse" style="width:100%;font-family:var(--disp);font-size:19px;margin-bottom:8px" onclick="window._jsn(true)">🚫 JUST SAY NO!</button>
-      <button class="tbtn slate" style="width:100%" onclick="window._jsn(false)">Let it happen…</button>
+      <div id="jsnMain">
+        <button class="tbtn coral jsn-pulse" style="width:100%;font-family:var(--disp);font-size:19px;margin-bottom:8px" onclick="window._jsn(true)">🚫 JUST SAY NO!</button>
+        <button class="tbtn slate" style="width:100%" onclick="window._jsnLet()">Let it happen…</button>
+      </div>
+      <div id="jsnConfirm" style="display:none">
+        <p style="margin:0 0 12px;font-weight:700">Sure? You'll lose ${esc(th.what)} and keep your Just Say No card.</p>
+        <button class="tbtn coral" style="width:100%;font-family:var(--disp);font-size:17px;margin-bottom:8px" onclick="window._jsn(true)">Wait — block it! 🚫</button>
+        <button class="tbtn slate" style="width:100%" onclick="window._jsn(false)">Yes, let it happen</button>
+      </div>
     </div>`);
     window._jsn=(p)=>socket.emit("respondJSN",{play:p},ack);
+    window._jsnLet=()=>{ const m=document.getElementById("jsnMain"), c=document.getElementById("jsnConfirm"); if(m&&c){ m.style.display="none"; c.style.display="block"; } };
   } else if(it.kind==="pay" && it.payerIdx===meIdx){
     payOverlay(it);
   } else if(it.kind==="discard" && G.cur===meIdx){
