@@ -61,6 +61,17 @@
   .emote-bar button:active{transform:scale(.9)}
   .ig-step{display:flex;gap:12px;align-items:flex-start;margin-bottom:12px;font-size:14px;line-height:1.45;color:#e8f0ef}
   .ig-num{flex-shrink:0;width:26px;height:26px;border-radius:50%;background:var(--teal);color:#fff;font-weight:700;display:flex;align-items:center;justify-content:center;font-size:14px}
+  .action-ticker{position:fixed;left:0;right:0;bottom:0;z-index:55;background:rgba(8,30,34,.96);backdrop-filter:blur(6px);border-top:2px solid var(--pborder);padding:8px 14px calc(8px + env(safe-area-inset-bottom));font-size:13px;font-weight:600;color:#cfe2df;display:flex;align-items:center;gap:8px;transition:transform .3s ease}
+  .action-ticker .tick-dot{width:8px;height:8px;border-radius:50%;background:var(--gold);flex-shrink:0;animation:tickpulse 1.6s ease-in-out infinite}
+  @keyframes tickpulse{0%,100%{opacity:1}50%{opacity:.3}}
+  .action-ticker .tick-text{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  @keyframes tickflash{0%{background:rgba(255,216,77,.25)}100%{background:rgba(8,30,34,.96)}}
+  .action-ticker.flash{animation:tickflash .6s ease}
+  /* Floating End-turn button for one-handed (right thumb) play */
+  .fab-end{position:fixed;right:16px;bottom:calc(56px + env(safe-area-inset-bottom));z-index:59;font-family:var(--disp);font-size:16px;padding:14px 20px;border-radius:16px;box-shadow:0 5px 0 rgba(7,20,22,.55);border:none;cursor:pointer;color:#fff;transition:transform .1s}
+  .fab-end:active{transform:scale(.94)}
+  .fab-end.ready{background:var(--coral)}
+  .fab-end.wait{background:#2a6a70}
   @keyframes jsnpulse{0%,100%{transform:scale(1);box-shadow:0 4px 0 rgba(7,20,22,.5),0 0 0 0 rgba(255,93,82,.6)}50%{transform:scale(1.04);box-shadow:0 4px 0 rgba(7,20,22,.5),0 0 0 12px rgba(255,93,82,0)}}
   .jsn-pulse{animation:jsnpulse 1.1s ease-in-out infinite}
   @keyframes threatIn{0%{transform:scale(.85) translateY(10px);opacity:0}100%{transform:scale(1) translateY(0);opacity:1}}
@@ -81,7 +92,7 @@
   .toast{position:fixed;left:50%;top:18px;transform:translateX(-50%);background:#10373e;border:2.5px solid var(--coral);color:#fff;padding:10px 16px;border-radius:14px;font-weight:600;z-index:80;box-shadow:0 4px 0 rgba(0,0,0,.35)}
   a.link{color:var(--teal);font-weight:700}
   /* chat */
-  .chat-fab{position:fixed;right:14px;bottom:calc(14px + env(safe-area-inset-bottom));z-index:60;width:56px;height:56px;border-radius:50%;background:var(--teal);border:3px solid var(--outline);box-shadow:0 4px 0 rgba(7,20,22,.5);display:flex;align-items:center;justify-content:center;font-size:24px;cursor:pointer}
+  .chat-fab{position:fixed;left:14px;bottom:calc(56px + env(safe-area-inset-bottom));z-index:60;width:52px;height:52px;border-radius:50%;background:var(--teal);border:3px solid var(--outline);box-shadow:0 4px 0 rgba(7,20,22,.5);display:flex;align-items:center;justify-content:center;font-size:22px;cursor:pointer}
   .chat-fab:active{transform:scale(.94)}
   .chat-badge{position:absolute;top:-4px;right:-4px;min-width:22px;height:22px;padding:0 5px;border-radius:11px;background:var(--coral);border:2px solid #fff;color:#fff;font-size:12px;font-weight:700;display:flex;align-items:center;justify-content:center}
   .chat-panel{position:fixed;right:14px;bottom:calc(14px + env(safe-area-inset-bottom));z-index:61;width:min(360px,calc(100vw - 28px));height:min(460px,70vh);background:#10373e;border:3px solid #2a6a70;border-radius:20px;box-shadow:0 8px 0 rgba(0,0,0,.4);display:flex;flex-direction:column;overflow:hidden}
@@ -284,6 +295,21 @@ function showAnnounce(a){
     d.onclick=()=>d.remove();
     return;
   }
+  // Concrete result of an action (what actually moved and between whom).
+  if(a.kind==="result"){
+    const d=document.createElement("div");
+    d.className="overlay announce-overlay";
+    const bigR=a.big;
+    d.style.cssText=`position:fixed;inset:0;z-index:70;display:flex;align-items:flex-start;justify-content:center;padding:70px 16px 16px;pointer-events:none;${bigR?'animation:flashbg 1s ease forwards':''}`;
+    d.innerHTML=`
+      <div class="${bigR?'announce-shake':''}" style="pointer-events:auto;text-align:center;max-width:360px;background:#10373e;border:3px solid ${bigR?'var(--coral)':'var(--gold)'};border-radius:18px;padding:14px 18px;box-shadow:0 6px 0 rgba(0,0,0,.4);animation:recapIn .3s ease both">
+        <div class="disp" style="font-size:${bigR?18:16}px;color:${bigR?'#fff':'var(--gold)'};line-height:1.3">${esc(a.impact||"")}</div>
+      </div>`;
+    document.body.appendChild(d);
+    setTimeout(()=>{ d.style.animation="popOut .35s ease forwards"; setTimeout(()=>d.remove(),350); }, bigR?4000:3200);
+    d.onclick=()=>d.remove();
+    return;
+  }
   // build the action card visual from the action key
   const isAction = ACT[a.kind] !== undefined;
   const big = a.big; // Deal Breaker / Just Say No
@@ -397,6 +423,7 @@ function sfxForAnnounce(kind){
   if(kind==="rent"||kind==="debtcollector"||kind==="birthday") return SFX.rent();
   if(kind==="banner") return SFX.big();
   if(kind==="wild") return SFX.coin();
+  if(kind==="result") return SFX.steal();
   return SFX.play();
 }
 const el = document.getElementById("app");
@@ -560,6 +587,8 @@ function render(){
   if(screen==="home") renderHome();
   else if(screen==="lobby") renderLobby();
   else if(screen==="game") renderGame();
+  else renderHome();
+  if(screen!=="game" || !G || G.winner!=null){ const t=document.getElementById("actionTicker"); if(t) t.remove(); _lastTickerLine=null; removeFabEnd(); }
   renderChat();
 }
 
@@ -700,6 +729,46 @@ function setChips(p){
   }).join(" ");
 }
 
+let _lastTickerLine = null;
+function updateActionTicker(){
+  let t = document.getElementById("actionTicker");
+  const inGame = screen==="game" && G && G.winner==null;
+  if(!inGame){ if(t) t.remove(); _lastTickerLine=null; removeFabEnd(); return; }
+  // most recent substantive log line (skip the turn separators for clarity)
+  const line = (G.log||[]).find(l => !/^— .* turn —$/.test(l)) || (G.log||[])[0] || "";
+  if(!t){
+    t=document.createElement("div");
+    t.id="actionTicker"; t.className="action-ticker";
+    t.innerHTML=`<span class="tick-dot"></span><span class="tick-text"></span>`;
+    document.body.appendChild(t);
+  }
+  const txt=t.querySelector(".tick-text");
+  if(line!==_lastTickerLine){
+    txt.textContent=line;
+    t.classList.remove("flash"); void t.offsetWidth; t.classList.add("flash");
+    _lastTickerLine=line;
+  }
+  updateFabEnd();
+}
+
+function removeFabEnd(){ const f=document.getElementById("fabEnd"); if(f) f.remove(); }
+function updateFabEnd(){
+  const myTurn = G && G.cur===G.you && G.winner==null && !G.inter;
+  let f=document.getElementById("fabEnd");
+  if(!myTurn){ if(f) f.remove(); return; }
+  const discardN = (G.you!=null && G.players[G.you]) ? Math.max(0, (G.players[G.you].handCount||0) - 7) : 0;
+  const ready = G.plays===0;
+  const label = discardN>0 ? `End turn (discard ${discardN})` : (ready ? "End turn ▸" : "End turn");
+  if(!f){
+    f=document.createElement("button");
+    f.id="fabEnd";
+    f.onclick=()=>{ endTurn(); };
+    document.body.appendChild(f);
+  }
+  f.className = "fab-end " + (ready ? "ready" : "wait");
+  f.textContent = label;
+}
+
 function renderGame(){
   if(!G){ el.innerHTML=`<div style="text-align:center;margin-top:20vh" class="muted">Dealing…</div>`; return; }
   const meIdx=G.you, my=G.players[meIdx], myTurn=G.cur===meIdx && !G.inter && G.winner==null;
@@ -752,9 +821,10 @@ function renderGame(){
       ${(!myTurn&&G.winner==null&&!G.inter)?`<p class="muted small" style="margin-top:6px">Waiting for ${cur.name}…</p>`:''}
       <div class="emote-bar">${currentEmotes().map(e=>`<button data-emote="${e}">${e}</button>`).join("")}</div>
     </div>
-    <div style="height:calc(72px + env(safe-area-inset-bottom))"></div>
+    <div style="height:calc(108px + env(safe-area-inset-bottom))"></div>
   `;
   window._end=endTurn;
+  updateActionTicker();
   el.querySelectorAll(".emote-bar button").forEach(btn=>btn.onclick=()=>sendEmote(btn.dataset.emote));
   window._zoom=()=>{ handZoomed=!handZoomed; render(); };
   window._mute=()=>{ soundOn=!soundOn; try{localStorage.setItem("pd_mute",soundOn?"0":"1");}catch(e){} if(soundOn) SFX.coin(); render(); };
