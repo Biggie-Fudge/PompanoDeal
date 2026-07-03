@@ -11,6 +11,7 @@ import {
   bldsIn, payAssets, transferAssets, bankTotal, SETS, ORDER, ACT,
 } from "./engine.js";
 import { initTelemetry, record as tRecord, buildReport, isEnabled as tEnabled } from "./telemetry.js";
+import { activeTheme, activeThemeId } from "./themes.js";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const app = express();
@@ -643,6 +644,14 @@ function maybeAutoSkip(room) {
 
 app.get("/healthz", (_, res) => res.send("ok"));
 
+// Active theme for the client (chosen by env var THEME, optional date schedule,
+// else "default"). The client fetches this on load and applies it globally, so
+// everyone in every game sees the same look. Cache-bust so theme changes land fast.
+app.get("/theme.json", (_, res) => {
+  res.set("Cache-Control", "no-store");
+  res.json(activeTheme());
+});
+
 // Telemetry report — protected by a secret key in the query string.
 // Open https://your-url/report?key=YOURKEY to view aggregate stats.
 // Set REPORT_KEY in the environment; if unset, the page is disabled.
@@ -751,5 +760,6 @@ setInterval(() => {
 
 httpServer.listen(PORT, () => {
   console.log(`Pompano Deal server running on port ${PORT}`);
+  console.log(`[themes] active theme: ${activeThemeId()}`);
   initTelemetry();
 });
