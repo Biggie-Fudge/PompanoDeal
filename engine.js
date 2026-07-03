@@ -28,7 +28,7 @@ export const ACT = {
   doublerent:    { name: "Double The Rent",  desc: "Play with a Rent card to double it.", v: 1 },
 };
 
-export const BOT_NAMES = ["Bot Biggie Fudge", "Bot Cheeto", "Bot Smitty", "Bot Nips", "Bot Lil' Dawg", "Bot Hambino", "Bot Slushy"];
+export const BOT_NAMES = ["Bot Biggie Fudge", "Bot Cheeto", "Bot Smitty", "Bot Nips", "Bot Lil' Dawg", "Bot Hambino", "Bot Slushy", "Bot Dulce", "Bot Ramirez", "Bot Nantucky"];
 
 // South Florida / 954 flavor quips, occasionally dropped into the log for vibe.
 export const QUIPS = [
@@ -314,6 +314,7 @@ export function step(g) {
         if (!sp.props[col]) sp.props[col] = [];
         sp.props[col].push(card);
         log(g, `🕶️ ${sp.name} steals ${cardLabel(card)} from ${tp.name}.`);
+        announce(g, { kind: "result", actor: ef.src, target: t, impact: `🕶️ ${sp.name} stole ${cardLabel(card)} from ${tp.name}` });
         transfer(g, { fromIdx: t, toIdx: ef.src, dir: "property", label: cardLabel(card) });
       }
     } else if (ef.type === "forced") {
@@ -334,6 +335,7 @@ export function step(g) {
         if (!tp.props[mc]) tp.props[mc] = [];
         tp.props[mc].push(myCard);
         log(g, `🔁 ${sp.name} forces a trade with ${tp.name}.`);
+        announce(g, { kind: "result", actor: ef.src, target: t, impact: `🔁 ${sp.name} swapped their ${cardLabel(myCard)} for ${tp.name}'s ${cardLabel(theirCard)}` });
         transfer(g, { fromIdx: t, toIdx: ef.src, dir: "property", label: cardLabel(theirCard) });
       }
     } else if (ef.type === "break") {
@@ -344,6 +346,7 @@ export function step(g) {
         if (!sp.props[ef.color]) sp.props[ef.color] = [];
         sp.props[ef.color] = sp.props[ef.color].concat(setCards);
         log(g, `💥 ${sp.name} breaks ${tp.name}'s ${SETS[ef.color].label} set!`);
+        announce(g, { kind: "result", actor: ef.src, target: t, impact: `💥 ${sp.name} stole ${tp.name}'s whole ${SETS[ef.color].label} set!`, big: true });
         transfer(g, { fromIdx: t, toIdx: ef.src, dir: "property", label: `${SETS[ef.color].label} set` });
       }
     } else {
@@ -356,6 +359,7 @@ export function step(g) {
         const paid = picks.reduce((s, a) => s + a.card.value, 0);
         transferAssets(g, t, ef.src, picks);
         log(g, `💸 ${payer.name} pays ${g.players[ef.src].name} $${paid}M.`);
+        announce(g, { kind: "result", actor: ef.src, target: t, impact: `💸 ${payer.name} paid ${g.players[ef.src].name} $${paid}M` });
         transfer(g, { fromIdx: t, toIdx: ef.src, dir: "money", label: `$${paid}M` });
       } else {
         g.inter = { kind: "pay", payerIdx: t, amount: ef.amount };

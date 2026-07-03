@@ -101,6 +101,7 @@ function pushGameViews(room) {
     else if (a.kind === "house" || a.kind === "hotel") line = `🏠 ${a.actor} ${a.impact}`;
     else if (a.kind === "wild") line = `🌈 ${a.actor} plays a wild (${a.impact})`;
     else if (a.kind === "banner") line = `${a.bannerEmoji || "📣"} ${a.bannerTitle}`;
+    else if (a.kind === "result") line = a.impact;
     if (line) io.to(room.code).emit("chat", { name: "📣 PLAY-BY-PLAY", text: line, ts: Date.now(), system: true });
   }
   // Announce the winner once.
