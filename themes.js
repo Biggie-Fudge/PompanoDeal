@@ -25,6 +25,7 @@ export const THEMES = {
     edition: "", // e.g. "🇺🇸 4th of July Edition"
     stripes: false, // show a decorative banner strip in-game
     titleColors: null, // null = base keycap colors
+    mascot: null, // null = base beach mascot ("unclesam" = patriotic)
   },
 
   july4: {
@@ -47,6 +48,7 @@ export const THEMES = {
     stripes: true,
     // per-letter keycap colors for POMPANO (cycled) and DEAL
     titleColors: { pompano: ["#d21f3c", "#fffdf7", "#2b4b9b"], deal: ["#2b4b9b", "#d21f3c", "#2b4b9b", "#d21f3c"] },
+    mascot: "unclesam",
   },
 
   // ---- Ready-to-use future themes (inactive until you set THEME or schedule) ----
