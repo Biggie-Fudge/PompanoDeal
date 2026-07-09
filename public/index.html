@@ -716,13 +716,8 @@ function renderLobby(){
           <span style="font-weight:700">${s.isBot?"🤖":"🧑"} ${s.name}${s.sid===lobby.hostSid?' <span class="gold small">★ host</span>':''}${(!s.isBot&&!s.connected)?' <span class="muted small">(away)</span>':''}</span>
           ${isHost && s.sid!==lobby.hostSid ? `<button class="tbtn coral small" style="padding:5px 10px" onclick="window._remove(${i})">remove</button>`:''}
         </div>`).join("")}
-      ${isHost && lobby.seats.some(s=>s.isBot) ? `
-        <div style="margin-top:10px">
-          <div class="muted small" style="text-transform:uppercase;letter-spacing:1.5px;margin-bottom:6px">🤖 Bot difficulty</div>
-          <div class="row" style="gap:6px">
-            ${["easy","medium","hard"].map(lv=>`<button class="tbtn" style="flex:1;background:${(lobby.botLevel||'medium')===lv?'var(--teal)':'#1c474d'};text-transform:capitalize" data-lv="${lv}">${lv}</button>`).join("")}
-          </div>
-        </div>` : (lobby.seats.some(s=>s.isBot) ? `<div class="muted small" style="text-align:center;margin-top:8px">Bot difficulty: <b style="text-transform:capitalize">${lobby.botLevel||'medium'}</b></div>` : '')}
+      ${lobby.seats.some(s=>s.isBot) ? `
+        <div class="muted small" style="text-align:center;margin-top:10px;padding:8px;background:rgba(0,161,155,.12);border:1px solid var(--pborder);border-radius:12px">🧠 Bots play at <b style="color:var(--gold)">Genius</b> level — ruthless & optimal. Good luck.</div>` : ''}
       ${isHost?`
         <div style="margin-top:10px">
           <div class="muted small" style="text-transform:uppercase;letter-spacing:1.5px;margin-bottom:6px">🌶️ Adult mode <span style="font-weight:400;text-transform:none">(crude emotes & trash talk)</span></div>
@@ -739,7 +734,6 @@ function renderLobby(){
    </div>`;
   window._copy=(txt)=>{navigator.clipboard?.writeText(txt).then(()=>toast("Copied!"),()=>toast(txt));};
   window._addbot=addBot; window._remove=removeSeat; window._start=startGame;
-  document.querySelectorAll("[data-lv]").forEach(b=>b.onclick=()=>socket.emit("setBotLevel",{level:b.dataset.lv},ack));
   document.querySelectorAll("[data-adult]").forEach(b=>b.onclick=()=>socket.emit("setAdultMode",{on:b.dataset.adult==="on"},ack));
   window._leave=()=>{socket.emit("leaveRoom");clearSession();reset();};
 }
