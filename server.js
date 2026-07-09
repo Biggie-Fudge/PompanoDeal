@@ -259,15 +259,7 @@ io.on("connection", (socket) => {
     cb?.({ ok: true });
   });
 
-  socket.on("setBotLevel", ({ level }, cb) => {
-    const room = rooms.get(socket.data.code);
-    if (!room || room.started) return cb?.({ ok: false });
-    if (socket.id !== room.hostSid) return cb?.({ ok: false, error: "Only the host can set difficulty." });
-    if (!["easy", "medium", "hard"].includes(level)) return cb?.({ ok: false, error: "Invalid level." });
-    room.botLevel = level;
-    broadcastLobby(room);
-    cb?.({ ok: true });
-  });
+  // (Bot difficulty removed — all bots play at Genius level.)
 
   socket.on("setAdultMode", ({ on }, cb) => {
     const room = rooms.get(socket.data.code);
@@ -303,7 +295,7 @@ io.on("connection", (socket) => {
     room.gameStartedAt = Date.now();
     const humans = room.seats.filter((s) => !s.isBot).length;
     const bots = room.seats.filter((s) => s.isBot).length;
-    tRecord("game_start", { tag: room.botLevel || "medium", num: room.seats.length });
+    tRecord("game_start", { tag: "genius", num: room.seats.length });
     tRecord("game_players", { tag: "humans", num: humans });
     tRecord("game_players", { tag: "bots", num: bots });
     if (room.adultMode) tRecord("adult_on", {});
@@ -324,8 +316,8 @@ io.on("connection", (socket) => {
     room.seats.forEach((s, i) => { room.game.players[i].sid = s.sid; room.game.players[i].token = s.token || null; });
     room.lastWinAnnounced = undefined;
     room.gameStartedAt = Date.now();
-    tRecord("rematch", { tag: room.botLevel || "medium" });
-    tRecord("game_start", { tag: room.botLevel || "medium", num: room.seats.length });
+    tRecord("rematch", { tag: "genius" });
+    tRecord("game_start", { tag: "genius", num: room.seats.length });
     const rh = room.seats.filter((s) => !s.isBot).length, rb = room.seats.filter((s) => s.isBot).length;
     tRecord("game_players", { tag: "humans", num: rh });
     tRecord("game_players", { tag: "bots", num: rb });
@@ -365,16 +357,16 @@ io.on("connection", (socket) => {
     const card = p.hand.find((x) => x.id === cardId);
     if (!card) return;
 
-    if (card.kind === "money") { removeHand(p, cardId); p.bank.push(card); g.plays--; log(g, `${p.name} banks $${card.value}M.`); return; }
-    if (card.kind === "prop") { removeHand(p, cardId); placeProp(p, card); g.plays--; log(g, `${p.name} plays ${card.name}.`); return; }
+    if (card.kind === "money") { removeHand(p, cardId); p.bank.push(card); g.plays--; g.lastBank = { seat: me, cardId, plays: g.plays }; log(g, `${p.name} banks $${card.value}M.`); return; }
+    if (card.kind === "prop") { removeHand(p, cardId); placeProp(p, card); g.plays--; g.lastBank = null; log(g, `${p.name} plays ${card.name}.`); return; }
     if (card.kind === "wild") {
       const col = (card.colors === "all" ? ORDER : card.colors).includes(as) ? as : (card.colors === "all" ? "pink" : card.colors[0]);
-      removeHand(p, cardId); card.color = col; placeProp(p, card); g.plays--; log(g, `${p.name} plays a wild as ${SETS[col].label}.`); announce(g, { kind: "wild", actor: me, impact: `Wild → ${SETS[col].label}` }); return;
+      removeHand(p, cardId); card.color = col; placeProp(p, card); g.plays--; g.lastBank = null; log(g, `${p.name} plays a wild as ${SETS[col].label}.`); announce(g, { kind: "wild", actor: me, impact: `Wild → ${SETS[col].label}` }); return;
     }
     // Rent or action card banked as money (any non-property card with a value).
     if (as === "bank") {
       const label = card.kind === "action" ? ACT[card.action].name : (card.kind === "rent" ? "Rent" : "card");
-      removeHand(p, cardId); p.bank.push(card); g.plays--; log(g, `${p.name} banks ${label} ($${card.value}M).`); return;
+      removeHand(p, cardId); p.bank.push(card); g.plays--; g.lastBank = { seat: me, cardId, plays: g.plays }; log(g, `${p.name} banks ${label} ($${card.value}M).`); return;
     }
   }));
 
@@ -384,6 +376,7 @@ io.on("connection", (socket) => {
     const { cardId, action } = payload;
     const card = p.hand.find((x) => x.id === cardId && x.action === action);
     if (!card) return;
+    g.lastBank = null;
     const others = g.players.map((_, x) => x).filter((x) => x !== me);
 
     if (action === "passgo") { removeHand(p, cardId); g.discard.push(card); draw(g, me, 2); g.plays--; log(g, `${p.name} plays Pass Go.`); announce(g, { kind: "passgo", actor: me, impact: "Draws 2 cards" }); return; }
@@ -462,7 +455,25 @@ io.on("connection", (socket) => {
   }));
 
   socket.on("endTurn", withTurn((room, g, me) => {
+    g.lastBank = null;
     endTurn(g);
+  }));
+
+  // Undo the most recent bank — only valid while it's still your turn, nothing
+  // else has happened since, and the card is still sitting in your bank.
+  socket.on("undoBank", withTurn((room, g, me) => {
+    const lb = g.lastBank;
+    if (!lb || lb.seat !== me) return;
+    const p = g.players[me];
+    const idx = p.bank.findIndex((c) => c.id === lb.cardId);
+    if (idx === -1) { g.lastBank = null; return; } // already gone/spent — nothing to undo
+    const [card] = p.bank.splice(idx, 1);
+    p.hand.push(card);
+    g.plays++; // restore the play that banking consumed
+    g.lastBank = null;
+    const label = card.kind === "money" ? `$${card.value}M`
+      : (card.kind === "action" ? ACT[card.action].name : (card.kind === "rent" ? "Rent" : "card"));
+    log(g, `↩️ ${p.name} took back ${label} from the bank.`);
   }));
 
   /* ---- interaction responses (these can come from the non-current player) ---- */

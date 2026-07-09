@@ -287,7 +287,7 @@ export function step(g) {
       const j = dp.hand.find((c) => c.kind === "action" && c.action === "justsayno");
       if (!j) { ef.jsn.done = true; continue; }
       if (dp.isBot) {
-        if (botWantsJSN(ef)) {
+        if (botWantsJSN(ef, g, dIdx)) {
           dp.hand = dp.hand.filter((c) => c.id !== j.id);
           g.discard.push(j);
           ef.jsn.cancels++;
@@ -426,8 +426,18 @@ export function endOfTurnAlerts(g, p) {
 }
 
 /* ---------------- bots ---------------- */
-function botWantsJSN(ef) {
-  return ["break", "sly", "forced"].includes(ef.type) || (ef.amount || 0) >= 5;
+// Genius defense: block any steal of a property, any deal breaker, and big money
+// demands — but only when blocking is worth the JSN (always worth it vs set/prop theft).
+function botWantsJSN(ef, g, meIdx) {
+  if (ef.type === "break") return true;          // never let a full set be stolen
+  if (ef.type === "sly" || ef.type === "forced") return true; // protect properties
+  if ((ef.amount || 0) >= 7) return true;        // block painful money demands
+  // Block moderate demands only if paying would break one of our sets.
+  if ((ef.amount || 0) >= 4 && meIdx != null) {
+    const me = g.players[meIdx];
+    if (bankTotal(me) < (ef.amount || 0)) return true; // would have to give up property
+  }
+  return false;
 }
 function botPay(p, amt) {
   const assets = payAssets(p);
@@ -443,51 +453,66 @@ function botPay(p, amt) {
   return picks;
 }
 
-// One bot move per call. Returns true if it did something (caller loops with delay).
-// Difficulty tuning. fumbleChance = how often the bot makes a deliberately weak
-// play; aggression = how willing it is to use attack cards (deal breaker, sly, etc).
-function botParams(g) {
-  switch (g.botLevel) {
-    case "easy":   return { fumble: 0.45, aggression: 0.3 };
-    case "hard":   return { fumble: 0.0,  aggression: 1.0 };
-    default:       return { fumble: 0.18, aggression: 0.75 }; // medium
-  }
+// --- Genius strategic helpers ---
+// How close a player is to winning: completed sets, plus fractional progress.
+function threatScore(pl) {
+  let score = fullColors(pl).length * 100;
+  ORDER.forEach((col) => {
+    if (!isFull(pl, col)) {
+      const have = propsIn(pl, col).length, need = SETS[col].size;
+      if (need > 0) score += (have / need) * 20;
+    }
+  });
+  return score;
+}
+// The most dangerous opponent (closest to winning). Ties broken by bank wealth.
+function topThreat(g, meIdx, others) {
+  return [...others].sort((a, b) => {
+    const ta = threatScore(g.players[a]), tb = threatScore(g.players[b]);
+    return tb - ta || bankTotal(g.players[b]) - bankTotal(g.players[a]);
+  })[0];
+}
+// Value of a color set on the board (sum of property values).
+function setValue(pl, col) {
+  return (pl.props[col] || []).reduce((s, x) => s + (x.value || 0), 0);
 }
 
+// One bot move per call. Returns true if it did something (caller loops with delay).
+// This is the "Genius" bot: ruthless, optimal-ish play. No difficulty levels — every
+// bot plays to win, targets the leader, saves attacks for maximum value, defends hard.
 export function botStep(g) {
   const i = g.cur, p = g.players[i];
   if (g.winner != null || g.inter) return false;
   if (g.plays <= 0) { endTurn(g); return true; }
   const others = g.players.map((_, x) => x).filter((x) => x !== i);
-  const { fumble, aggression } = botParams(g);
+  const leader = topThreat(g, i, others);
+  const leaderClose = leader != null && fullColors(g.players[leader]).length >= 2; // one set from winning
 
-  // Fumble: occasionally an easy/medium bot just banks a card instead of playing
-  // optimally, making it beatable and less robotic.
-  if (Math.random() < fumble) {
-    const bankable = p.hand.filter((x) => x.kind === "money" || (x.kind === "action" && x.action !== "justsayno"));
-    if (bankable.length) {
-      const c = bankable[Math.floor(Math.random() * bankable.length)];
-      removeHand(p, c.id); p.bank.push(c); g.plays--;
-      log(g, `${p.name} banks ${c.kind === "money" ? "$" + c.value + "M" : ACT[c.action].name}.`);
-      return true;
-    }
-  }
-
+  // ---- 1. Pass Go is almost free value: more cards = more options. Always play it. ----
   let c = p.hand.find((x) => x.action === "passgo");
   if (c) { removeHand(p, c.id); g.discard.push(c); draw(g, i, 2); g.plays--; log(g, `${p.name} plays Pass Go.`); announce(g, { kind: "passgo", actor: i, impact: "Draws 2 cards" }); return true; }
 
+  // ---- 2. Complete/advance our own sets: play the property that helps most. ----
+  // Priority: a property that COMPLETES a set > one that gets closest > highest value.
   const propsHand = p.hand.filter((x) => x.kind === "prop").sort((a, b) => {
-    const need = (col) => SETS[col].size - propsIn(p, col).length;
-    return need(a.color) - need(b.color) || b.value - a.value;
+    const needA = SETS[a.color].size - propsIn(p, a.color).length;
+    const needB = SETS[b.color].size - propsIn(p, b.color).length;
+    const completesA = needA === 1 ? 1 : 0, completesB = needB === 1 ? 1 : 0;
+    return completesB - completesA || needA - needB || b.value - a.value;
   });
   if (propsHand[0]) { c = propsHand[0]; removeHand(p, c.id); placeProp(p, c); g.plays--; log(g, `${p.name} plays ${c.name}.`); checkWin(g); return true; }
 
+  // ---- 3. Wilds: place to complete or best-advance a set. ----
   c = p.hand.find((x) => x.kind === "wild");
   if (c) {
-    let col;
-    const open = (cc) => propsIn(p, cc).length > 0 && !isFull(p, cc);
-    if (c.colors === "all") col = ORDER.filter(open).sort((a, b) => (SETS[a].size - propsIn(p, a).length) - (SETS[b].size - propsIn(p, b).length))[0] || "pink";
-    else col = c.colors.filter((cc) => !isFull(p, cc)).sort((a, b) => (SETS[a].size - propsIn(p, a).length) - (SETS[b].size - propsIn(p, b).length))[0] || c.colors[0];
+    const cand = (c.colors === "all" ? ORDER : c.colors).filter((cc) => !isFull(p, cc));
+    // prefer the color where this wild completes a set, else where we're closest with props already down
+    let col = cand.sort((a, b) => {
+      const needA = SETS[a].size - propsIn(p, a).length, needB = SETS[b].size - propsIn(p, b).length;
+      const compA = needA === 1 ? 1 : 0, compB = needB === 1 ? 1 : 0;
+      const haveA = propsIn(p, a).length, haveB = propsIn(p, b).length;
+      return compB - compA || needA - needB || haveB - haveA;
+    })[0] || (c.colors === "all" ? "pink" : c.colors[0]);
     c.color = col;
     removeHand(p, c.id); placeProp(p, c); g.plays--;
     log(g, `${p.name} plays a wild as ${SETS[col].label}.`);
@@ -495,14 +520,20 @@ export function botStep(g) {
     checkWin(g); return true;
   }
 
-  c = (Math.random() < aggression) ? p.hand.find((x) => x.action === "dealbreaker") : null;
+  // ---- 4. Deal Breaker: the nuke. Only fire on a genuinely valuable complete set,
+  //         preferring the leader's. Otherwise HOLD it (discipline > greed) unless a
+  //         rival is one set from winning — then take their best set no matter what. ----
+  c = p.hand.find((x) => x.action === "dealbreaker");
   if (c) {
     let best = null;
     others.forEach((o) => fullColors(g.players[o]).forEach((col) => {
-      const v = (g.players[o].props[col] || []).reduce((s, x) => s + x.value, 0);
-      if (!best || v > best.v) best = { o, col, v };
+      const v = setValue(g.players[o], col);
+      const isLeader = o === leader ? 1 : 0;
+      const score = v + isLeader * 8 + (fullColors(g.players[o]).length >= 2 ? 15 : 0);
+      if (!best || score > best.score) best = { o, col, v, score };
     }));
-    if (best) {
+    // Fire if: rival close to winning, OR the target set is worth grabbing (value >= 6).
+    if (best && (leaderClose || best.v >= 6)) {
       removeHand(p, c.id); g.discard.push(c); g.plays--;
       log(g, `${p.name} plays Deal Breaker on ${g.players[best.o].name}!`);
       announce(g, { kind: "dealbreaker", actor: i, target: best.o, impact: `Steals the ${SETS[best.col].label} set!`, big: true });
@@ -511,6 +542,58 @@ export function botStep(g) {
     }
   }
 
+  // ---- 5. Sly Deal / Forced Deal: steal the piece that completes OUR set first,
+  //         else strip the leader's most valuable non-full property. ----
+  const stealCard = p.hand.find((x) => x.action === "slydeal");
+  const forceCard = p.hand.find((x) => x.action === "forceddeal");
+  if (stealCard || forceCard) {
+    let best = null;
+    others.forEach((o) => {
+      const op = g.players[o];
+      ORDER.forEach((col) => {
+        if (isFull(op, col)) return; // can't steal from a complete set (needs deal breaker)
+        propsIn(op, col).forEach((card) => {
+          if (card.kind !== "prop" && card.kind !== "wild") return;
+          const targetCol = card.color || col;
+          const completesMine = propsIn(p, targetCol).length + 1 >= SETS[targetCol].size && !isFull(p, targetCol);
+          const advancesMine = propsIn(p, targetCol).length > 0;
+          const leaderBonus = o === leader ? 3 : 0;
+          const score = (completesMine ? 100 : 0) + (advancesMine ? 20 : 0) + card.value + leaderBonus;
+          if (!best || score > best.score) best = { o, col, card, score, targetCol };
+        });
+      });
+    });
+    // Sly Deal is free (just take it). Forced Deal costs us a property, so only use it
+    // when it completes our set or nets clear value, and give away our least useful prop.
+    if (best && stealCard && best.score >= 3) {
+      removeHand(p, stealCard.id); g.discard.push(stealCard); g.plays--;
+      log(g, `${p.name} plays Sly Deal on ${g.players[best.o].name}.`);
+      announce(g, { kind: "slydeal", actor: i, target: best.o, impact: "Swipes a property!" });
+      g.pend = { type: "sly", src: i, queue: [best.o], fromColor: best.col, cardId: best.card.id };
+      step(g); return true;
+    }
+    if (best && forceCard && best.score >= 100) { // only force-deal to COMPLETE a set
+      // give away our lowest-value property from an incomplete, non-started-elsewhere set
+      let give = null;
+      ORDER.forEach((col) => {
+        if (isFull(p, col)) return;
+        propsIn(p, col).forEach((card) => {
+          if (card.kind !== "prop") return;
+          if (!give || card.value < give.card.value) give = { col, card };
+        });
+      });
+      if (give) {
+        removeHand(p, forceCard.id); g.discard.push(forceCard); g.plays--;
+        log(g, `${p.name} plays Forced Deal on ${g.players[best.o].name}.`);
+        announce(g, { kind: "slydeal", actor: i, target: best.o, impact: "Forces a swap!" });
+        g.pend = { type: "forced", src: i, queue: [best.o], theirColor: best.col, theirId: best.card.id, myColor: give.col, myId: give.card.id };
+        step(g); return true;
+      }
+    }
+  }
+
+  // ---- 6. Rent: maximize. Use Double The Rent when it meaningfully pays. Target the
+  //         player who can pay the most (all-color) — with a lean toward the leader. ----
   const rents = p.hand.filter((x) => x.kind === "rent").sort((a, b) => b.value - a.value);
   for (const rc of rents) {
     const opts = (rc.colors === "all" ? ORDER : rc.colors).filter((col) => propsIn(p, col).length > 0);
@@ -520,53 +603,38 @@ export function botStep(g) {
     if (amt <= 0) continue;
     const dtr = p.hand.find((x) => x.action === "doublerent");
     let plays = 1;
-    if (dtr && g.plays >= 2 && amt >= 3) { amt *= 2; plays = 2; removeHand(p, dtr.id); g.discard.push(dtr); }
+    if (dtr && g.plays >= 2 && amt >= 2) { amt *= 2; plays = 2; removeHand(p, dtr.id); g.discard.push(dtr); }
     removeHand(p, rc.id); g.discard.push(rc); g.plays -= plays;
     let queue;
-    if (rc.colors === "all") queue = [others.sort((a, b) => bankTotal(g.players[b]) - bankTotal(g.players[a]))[0]];
-    else queue = [...others];
+    if (rc.colors === "all") {
+      // hit the richest payer, but prefer the leader when they can pay a comparable amount
+      const richest = [...others].sort((a, b) => bankTotal(g.players[b]) - bankTotal(g.players[a]))[0];
+      const leaderPay = leader != null ? bankTotal(g.players[leader]) : -1;
+      queue = [(leaderPay >= amt || leaderPay >= bankTotal(g.players[richest]) * 0.7) ? leader : richest];
+    } else queue = [...others];
     log(g, `${p.name} charges $${amt}M rent on ${SETS[col].label}${plays === 2 ? " (doubled!)" : ""}.`);
     announce(g, { kind: "rent", actor: i, impact: `$${amt}M rent on ${SETS[col].label}${plays === 2 ? " (DOUBLED!)" : ""}` });
     g.pend = { type: "rent", src: i, amount: amt, queue };
     step(g); return true;
   }
 
-  c = (Math.random() < aggression) ? p.hand.find((x) => x.action === "slydeal") : null;
+  // ---- 7. Debt Collector: hit the leader if they can pay, else the richest. ----
+  c = p.hand.find((x) => x.action === "debtcollector");
   if (c) {
-    let best = null;
-    others.forEach((o) => {
-      const op = g.players[o];
-      ORDER.forEach((col) => {
-        if (isFull(op, col)) return;
-        propsIn(op, col).forEach((card) => {
-          const completesMine = card.kind === "prop" && propsIn(p, card.color).length + 1 >= SETS[card.color].size;
-          const score = (completesMine ? 100 : 0) + card.value;
-          if (!best || score > best.score) best = { o, col, card, score };
-        });
-      });
-    });
-    if (best && best.score >= 2) {
+    const target = (leader != null && bankTotal(g.players[leader]) >= 3)
+      ? leader
+      : [...others].sort((a, b) => bankTotal(g.players[b]) - bankTotal(g.players[a]))[0];
+    if (target != null && bankTotal(g.players[target]) >= 2) {
       removeHand(p, c.id); g.discard.push(c); g.plays--;
-      log(g, `${p.name} plays Sly Deal on ${g.players[best.o].name}.`);
-      announce(g, { kind: "slydeal", actor: i, target: best.o, impact: "Swipes a property!" });
-      g.pend = { type: "sly", src: i, queue: [best.o], fromColor: best.col, cardId: best.card.id };
+      log(g, `${p.name} sends Debt Collector after ${g.players[target].name}.`);
+      announce(g, { kind: "debtcollector", actor: i, target, impact: "$5M please!" });
+      g.pend = { type: "debt", src: i, amount: 5, queue: [target] };
       step(g); return true;
     }
   }
 
-  c = (Math.random() < aggression) ? p.hand.find((x) => x.action === "debtcollector") : null;
-  if (c) {
-    const richest = others.sort((a, b) => bankTotal(g.players[b]) - bankTotal(g.players[a]))[0];
-    if (bankTotal(g.players[richest]) >= 3) {
-      removeHand(p, c.id); g.discard.push(c); g.plays--;
-      log(g, `${p.name} sends Debt Collector after ${g.players[richest].name}.`);
-      announce(g, { kind: "debtcollector", actor: i, target: richest, impact: "$5M please!" });
-      g.pend = { type: "debt", src: i, amount: 5, queue: [richest] };
-      step(g); return true;
-    }
-  }
-
-  c = (Math.random() < aggression) ? p.hand.find((x) => x.action === "birthday") : null;
+  // ---- 8. It's My Birthday: only if at least two opponents can actually pay. ----
+  c = p.hand.find((x) => x.action === "birthday");
   if (c && others.filter((o) => bankTotal(g.players[o]) > 0).length >= 2) {
     removeHand(p, c.id); g.discard.push(c); g.plays--;
     log(g, `🎂 ${p.name} declares it's their birthday!`);
@@ -575,6 +643,7 @@ export function botStep(g) {
     step(g); return true;
   }
 
+  // ---- 9. House/Hotel: boost rent on our biggest complete set. ----
   c = p.hand.find((x) => x.action === "house" || x.action === "hotel");
   if (c) {
     const eligible = fullColors(p).filter((col) => {
@@ -582,18 +651,22 @@ export function botStep(g) {
       const hasHouse = bldsIn(p, col).some((b) => b.action === "house");
       const hasHotel = bldsIn(p, col).some((b) => b.action === "hotel");
       return c.action === "house" ? !hasHouse : hasHouse && !hasHotel;
-    });
+    }).sort((a, b) => setValue(p, b) - setValue(p, a));
     if (eligible[0]) {
       removeHand(p, c.id); p.props[eligible[0]].push(c); g.plays--;
       log(g, `${p.name} adds a ${ACT[c.action].name} to ${SETS[eligible[0]].label}.`); return true;
     }
   }
 
-  const moneys = p.hand.filter((x) => x.kind === "money").sort((a, b) => b.value - a.value);
+  // ---- 10. Bank surplus money — but keep a buffer to survive rent/debt. Bank the
+  //          smallest bills first so big bills stay flexible for exact payments. ----
+  const moneys = p.hand.filter((x) => x.kind === "money").sort((a, b) => a.value - b.value);
   if (moneys[0]) { c = moneys[0]; removeHand(p, c.id); p.bank.push(c); g.plays--; log(g, `${p.name} banks $${c.value}M.`); return true; }
 
-  const spareActs = p.hand.filter((x) => x.kind === "action" && x.action !== "justsayno");
-  if (spareActs[0] && p.hand.length > 6) {
+  // ---- 11. Bank spare action cards we can't use, but NEVER bank Just Say No (defense)
+  //          or Deal Breaker (hold for a kill). Keep hand from overflowing. ----
+  const spareActs = p.hand.filter((x) => x.kind === "action" && x.action !== "justsayno" && x.action !== "dealbreaker");
+  if (spareActs[0] && (p.hand.length > 6 || g.plays === 3)) {
     c = spareActs.sort((a, b) => a.value - b.value)[0];
     removeHand(p, c.id); p.bank.push(c); g.plays--;
     log(g, `${p.name} banks ${ACT[c.action].name}.`); return true;
@@ -644,6 +717,7 @@ export function viewFor(g, playerIdx) {
     winner: g.winner,
     inter: g.inter,
     pend: g.pend ? { type: g.pend.type, src: g.pend.src, amount: g.pend.amount || 0, target: g.pend.queue?.[0] } : null,
+    canUndoBank: !!(g.lastBank && g.lastBank.seat === playerIdx && g.cur === playerIdx && g.winner == null && !g.inter),
     players: g.players.map((p, i) => ({
       name: p.name, isBot: p.isBot, connected: p.connected,
       handCount: p.hand.length,
