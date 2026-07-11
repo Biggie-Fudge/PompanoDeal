@@ -137,6 +137,16 @@
     /* Smooth momentum scroll inside scrollable regions */
     .hand,.modal,.chat-msgs{-webkit-overflow-scrolling:touch}
   }
+  /* Dual-wild fix: never dim a color chip to show "inactive" (dimmed yellow over
+     red composites to brown, a real card color). Both halves stay full hue;
+     active/inactive is shown with a checkmark / gray slash overlay instead. */
+  .dw-half{position:relative;isolation:isolate}
+  .dw-active::after{content:'';position:absolute;top:2px;right:3px;width:8px;height:5px;border-left:2px solid #fff;border-bottom:2px solid #fff;transform:rotate(-45deg)}
+  .dw-inactive::after{content:'';position:absolute;left:0;right:0;top:50%;height:2px;background:rgba(255,255,255,.9);transform:rotate(-8deg);box-shadow:0 0 0 1px rgba(0,0,0,.35)}
+  /* Persistent rainbow-wild marker: shown on any rainbow (any-color) wild card
+     wherever it's rendered — table, hand, or a steal/target picker. */
+  .rainbow-marker{position:absolute;top:4px;right:4px;width:12px;height:12px;border-radius:50%;background:conic-gradient(#e53935,#fb8c00,#fdd835,#43a047,#1e88e5,#8e24aa,#e53935);box-shadow:0 0 0 2px rgba(255,255,255,.9);animation:rainbowPulse 2.4s ease-in-out infinite;pointer-events:none}
+  @keyframes rainbowPulse{0%,100%{transform:scale(1);opacity:1}50%{transform:scale(1.2);opacity:.75}}
 </style>
 </head>
 <body>
@@ -159,13 +169,37 @@ const ORDER=["brown","lightblue","pink","orange","red","yellow","green","darkblu
 const ACT={dealbreaker:{name:"Deal Breaker",v:5},justsayno:{name:"Just Say No",v:4},slydeal:{name:"Sly Deal",v:3},forceddeal:{name:"Forced Deal",v:3},debtcollector:{name:"Debt Collector",v:3},birthday:{name:"It's My Birthday",v:2},passgo:{name:"Pass Go",v:1},house:{name:"House",v:3},hotel:{name:"Hotel",v:4},doublerent:{name:"Double The Rent",v:1}};
 const EMOJI={dealbreaker:"💥",justsayno:"🚫",slydeal:"🕶️",forceddeal:"🔁",debtcollector:"💰",birthday:"🎂",passgo:"🎲",house:"🏠",hotel:"🏨",doublerent:"✖️2"};
 
-const propsIn=(p,c)=>(p.props[c]||[]).filter(x=>x.kind==="prop"||x.kind==="wild");
-const bldsIn=(p,c)=>(p.props[c]||[]).filter(x=>x.kind==="action");
-const isFull=(p,c)=>propsIn(p,c).length>=SETS[c].size;
+// p.props[color] is an array of piles: {cards:[...], buildings:[...]}. A pile
+// never holds more than SETS[color].size cards — a 4th same-color card starts
+// a new pile, which can itself grow into a 2nd complete set of that color.
+const propsIn=(p,c)=>(p.props[c]||[]).flatMap(pl=>pl.cards);
+const bldsIn=(p,c)=>(p.props[c]||[]).flatMap(pl=>pl.buildings);
+const isFull=(p,c)=>(p.props[c]||[]).some(pl=>pl.cards.length>=SETS[c].size);
 const fullColors=p=>ORDER.filter(c=>isFull(p,c));
 const bankTotal=p=>(p.bank||[]).reduce((s,c)=>s+c.value,0);
-function rentFor(p,c){const n=Math.min(propsIn(p,c).length,SETS[c].size);if(!n)return 0;let r=SETS[c].rent[n-1];bldsIn(p,c).forEach(b=>r+=b.action==="house"?3:4);return r;}
+function completePileCount(p){let n=0;ORDER.forEach(c=>(p.props[c]||[]).forEach(pl=>{if(pl.cards.length>=SETS[c].size)n++;}));return n;}
+// Cards not part of a complete pile — valid Sly Deal / Forced Deal targets even
+// while another pile of the same color is complete.
+function stealableCards(p,c){return (p.props[c]||[]).filter(pl=>pl.cards.length<SETS[c].size).flatMap(pl=>pl.cards);}
+function eligiblePileForBuilding(p,c,kind){
+  const piles=(p.props[c]||[]).filter(pl=>pl.cards.length>=SETS[c].size);
+  return piles.find(pl=>{const hasHouse=pl.buildings.some(b=>b.action==="house"),hasHotel=pl.buildings.some(b=>b.action==="hotel");return kind==="house"?!hasHouse:hasHouse&&!hasHotel;})||null;
+}
+function rentFor(p,c){
+  const size=SETS[c].size; let total=0;
+  (p.props[c]||[]).forEach(pl=>{const n=Math.min(pl.cards.length,size);if(!n)return;let r=SETS[c].rent[n-1];pl.buildings.forEach(b=>r+=b.action==="house"?3:4);total+=r;});
+  return total;
+}
 function cardLabel(c){if(!c)return"card";if(c.kind==="money")return"$"+c.value+"M";if(c.kind==="prop")return c.name;if(c.kind==="wild")return c.colors==="all"?"Multi Wild":"Wild";if(c.kind==="rent")return c.colors==="all"?"Wild Rent":"Rent";return ACT[c.action].name;}
+// Would giving this color to `thief` complete/win a set for them? Used to warn
+// the payer in the payment picker before they surrender a property.
+function wouldCompleteSet(thief,color){
+  const size=SETS[color].size;
+  const openPiles=(thief.props[color]||[]).filter(pl=>pl.cards.length<size);
+  const best=openPiles.reduce((m,pl)=>Math.max(m,pl.cards.length),0);
+  if(best!==size-1)return{completes:false};
+  return{completes:true,winsGame:completePileCount(thief)>=2};
+}
 
 /* ============ beach-tycoon mascot (original SVG) ============ */
 function mascotSVG(size, mood){
@@ -307,7 +341,10 @@ function showAnnounce(a){
     return;
   }
   // Wild card played — light, quick announcement (no card visual needed).
-  if(a.kind==="wild"){
+  // Rainbow (any-color) wilds get their own louder label since they're
+  // targetable by every steal action on whatever color they're wearing.
+  if(a.kind==="wild"||a.kind==="rainbowwild"){
+    const isRainbow=a.kind==="rainbowwild";
     const d=document.createElement("div");
     d.className="overlay announce-overlay";
     d.style.cssText="position:fixed;inset:0;z-index:70;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(5,15,17,.45)";
@@ -316,7 +353,7 @@ function showAnnounce(a){
         <div style="font-size:54px;filter:drop-shadow(3px 4px 0 rgba(0,0,0,.4));animation:mascotPop .5s cubic-bezier(.2,1.2,.3,1) both">🌈</div>
         <div style="margin-top:8px;background:#10373e;border:3px solid #2a6a70;border-radius:18px;padding:12px 18px;box-shadow:0 5px 0 rgba(0,0,0,.4)">
           <div style="font-weight:700;font-size:16px;color:#fff">${esc(a.actor||"")}</div>
-          <div class="disp" style="font-size:19px;color:var(--gold);margin:2px 0">WILD CARD</div>
+          <div class="disp" style="font-size:19px;color:var(--gold);margin:2px 0">${isRainbow?"RAINBOW WILD":"WILD CARD"}</div>
           <div class="muted" style="font-weight:600">${esc(a.impact||"")}</div>
         </div>
       </div>`;
@@ -474,6 +511,7 @@ function sfxForAnnounce(kind){
   if(kind==="slydeal"||kind==="forceddeal") return SFX.steal();
   if(kind==="rent"||kind==="debtcollector"||kind==="birthday") return SFX.rent();
   if(kind==="banner") return SFX.big();
+  if(kind==="rainbowwild") return SFX.coin();
   if(kind==="wild") return SFX.coin();
   if(kind==="result") return SFX.steal();
   return SFX.play();
@@ -757,7 +795,7 @@ function cardHTML(c,opts={}){
   } else if(c.kind==="wild"){
     const cols=c.colors==="all"?null:c.colors;
     inner=`<div style="display:flex;flex-direction:column;height:100%">
-      ${cols?`<div style="display:flex;border-radius:11px 11px 0 0;overflow:hidden;border-bottom:3px solid var(--outline)">${cols.map(cc=>`<div style="flex:1;color:#fff;text-align:center;font-weight:700;padding:4px 0;background:${SETS[cc].hex};font-size:${small?7:8}px;opacity:${asColor&&asColor!==cc?.35:1};text-shadow:0 1px 0 rgba(0,0,0,.35)">${SETS[cc].label}</div>`).join("")}</div>`
+      ${cols?`<div style="display:flex;border-radius:11px 11px 0 0;overflow:hidden;border-bottom:3px solid var(--outline);isolation:isolate">${cols.map(cc=>`<div class="dw-half ${asColor?(asColor===cc?'dw-active':'dw-inactive'):''}" style="flex:1;color:#fff;text-align:center;font-weight:700;padding:4px 0;background:${SETS[cc].hex};font-size:${small?7:8}px;text-shadow:0 1px 0 rgba(0,0,0,.35)">${SETS[cc].label}</div>`).join("")}</div>`
         :`<div style="color:#fff;text-align:center;font-weight:700;padding:4px 0;border-radius:11px 11px 0 0;border-bottom:3px solid var(--outline);background:linear-gradient(90deg,#f04438,#ff8c2e,#ffd02e,#3fbf5a,#3a63d8,#f566b4);font-size:${small?7:8}px;text-shadow:0 1px 0 rgba(0,0,0,.35)">ANY COLOR</div>`}
       <div style="flex:1;display:flex;align-items:center;justify-content:center;font-family:var(--disp);font-size:${small?13:16}px;color:#9aa6a0">WILD</div>
       ${coin(c.value,small)}</div>`;
@@ -770,18 +808,37 @@ function cardHTML(c,opts={}){
   } else {
     inner=`<div style="display:flex;flex-direction:column;height:100%">
       <div style="color:#fff;text-align:center;font-family:var(--disp);padding:2px 0;background:var(--coral);border-radius:11px 11px 0 0;font-size:${small?9:11}px;border-bottom:3px solid var(--outline);text-shadow:0 1px 0 rgba(0,0,0,.3)">ACTION!</div>
-      <div style="text-align:center;font-size:${small?18:26}px;line-height:1.4">${EMOJI[c.action]}</div>
+      <div style="text-align:center;font-size:${small?18:26}px;line-height:1.4">${c.action==="passgo"?passGoIconSVG(small?18:26):EMOJI[c.action]}</div>
       <div style="flex:1;display:flex;align-items:flex-start;justify-content:center;text-align:center;font-weight:700;padding:0 4px;line-height:1.05;font-size:${small?8.5:10.5}px;color:#37424d">${ACT[c.action].name}</div>
       ${coin(c.value,small)}</div>`;
   }
   const shadow=sel?`0 0 0 4px var(--teal),3px 4px 0 rgba(10,20,24,.5)`:`3px 4px 0 rgba(10,20,24,.5)`;
-  return `<div class="card" data-id="${c.id}" style="width:${w}px;height:${h}px;box-shadow:${shadow};${opts.click?'cursor:pointer':''}">${inner}</div>`;
+  const isRainbow=c.kind==="wild"&&c.colors==="all";
+  const marker=isRainbow?`<div class="rainbow-marker"></div>`:"";
+  return `<div class="card" data-id="${c.id}" style="width:${w}px;height:${h}px;box-shadow:${shadow};${isRainbow?'position:relative;':''}${opts.click?'cursor:pointer':''}">${inner}${marker}</div>`;
 }
+// Pass Go's icon: a Super 73-style e-bike, using currentColor so it inherits
+// whatever color the card face uses (drop-in replacement for the dice emoji).
+function passGoIconSVG(size){
+  const h=Math.round(size*40/64);
+  return `<svg width="${size}" height="${h}" viewBox="0 0 64 40" xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:middle;color:#9aa6a0">
+    <circle cx="14" cy="29" r="8.5"/><circle cx="14" cy="29" r="3" stroke-width="2"/>
+    <circle cx="50" cy="29" r="8.5"/><circle cx="50" cy="29" r="3" stroke-width="2"/>
+    <path d="M10 13 L34 13" stroke-width="4"/>
+    <path d="M14 29 L18 15"/><path d="M30 14 L34 24 L46 24"/>
+    <rect x="21" y="17" width="10" height="5" rx="1" stroke-width="2.5"/>
+    <path d="M50 29 L44 10"/><path d="M40 9 L48 9"/>
+    <path d="M28 26 L31 29" stroke-width="2.5"/>
+  </svg>`;
+}
+// One chip per pile — a hoarded color with 2 complete piles shows 2 star chips.
 function setChips(p){
-  return ORDER.filter(c=>(p.props[c]||[]).length>0).map(c=>{
-    const n=propsIn(p,c).length,full=isFull(p,c),blds=bldsIn(p,c);
-    return `<span class="chip" style="background:${SETS[c].hex};${full?'outline:2.5px solid var(--gold)':''}">${SETS[c].label} ${n}/${SETS[c].size}${full?" ★":""}${blds.map(b=>b.action==="house"?" 🏠":" 🏨").join("")}</span>`;
-  }).join(" ");
+  return ORDER.filter(c=>(p.props[c]||[]).length>0).flatMap(c=>
+    (p.props[c]||[]).map(pl=>{
+      const full=pl.cards.length>=SETS[c].size;
+      return `<span class="chip" style="background:${SETS[c].hex};${full?'outline:2.5px solid var(--gold)':''}">${SETS[c].label} ${pl.cards.length}/${SETS[c].size}${full?" ★":""}${pl.buildings.map(b=>b.action==="house"?" 🏠":" 🏨").join("")}</span>`;
+    })
+  ).join(" ");
 }
 
 let _lastTickerLine = null;
@@ -849,7 +906,7 @@ function renderGame(){
       ${others.map(({p,i})=>`
         <div data-seat="${i}" style="background:var(--panel);border:2.5px solid var(--pborder);border-radius:18px;box-shadow:0 4px 0 rgba(0,0,0,.3);padding:12px;${i===G.cur?'outline:2.5px solid var(--gold)':''}">
           <div class="row" style="justify-content:space-between"><span style="font-weight:700">${p.isBot?"🤖":"🧑"} ${p.name}${(!p.isBot&&!p.connected)?' <span class="muted small">(away)</span>':''}</span><span class="gold small" style="font-weight:700">$${bankTotal(p)}M</span></div>
-          <div class="muted small" style="margin:3px 0 6px">${p.handCount} in hand · ${fullColors(p).length}/3 sets</div>
+          <div class="muted small" style="margin:3px 0 6px">${p.handCount} in hand · ${completePileCount(p)}/3 sets</div>
           <div class="row" style="gap:5px">${setChips(p)||'<span class="muted small">no sets yet</span>'}</div>
         </div>`).join("")}
     </div>
@@ -865,11 +922,13 @@ function renderGame(){
         </div>
       </div>
       <div class="row" style="gap:12px;margin-bottom:10px;align-items:flex-start">
-        ${ORDER.filter(c=>(my.props[c]||[]).length>0).map(c=>`
+        ${ORDER.filter(c=>(my.props[c]||[]).length>0).flatMap(c=>
+          (my.props[c]||[]).map((pl,pileIdx)=>`
           <div>
-            <div class="chip" style="background:${SETS[c].hex};display:inline-block;margin-bottom:6px">${SETS[c].label} ${propsIn(my,c).length}/${SETS[c].size}${isFull(my,c)?" ★":""}</div>
-            <div class="row" style="gap:6px">${(my.props[c]||[]).map(card=>cardHTML(card,{small:true,asColor:card.kind==="wild"?c:null,click:myTurn&&card.kind==="wild"})).join("")}</div>
-          </div>`).join("") || '<span class="muted small">No properties yet.</span>'}
+            <div class="chip" style="background:${SETS[c].hex};display:inline-block;margin-bottom:6px">${SETS[c].label} ${pl.cards.length}/${SETS[c].size}${pl.cards.length>=SETS[c].size?" ★":""}${(my.props[c]||[]).length>1?` #${pileIdx+1}`:""}</div>
+            <div class="row" style="gap:6px">${pl.cards.map(card=>cardHTML(card,{small:true,asColor:card.kind==="wild"?c:null,click:myTurn&&card.kind==="wild"})).join("")}</div>
+          </div>`)
+        ).join("") || '<span class="muted small">No properties yet.</span>'}
       </div>
       ${(my.bank&&my.bank.length)?`<div class="row" style="gap:6px;margin-bottom:10px;align-items:center"><span class="gold small" style="font-weight:700">BANK</span>${my.bank.map(c=>`<span style="padding:2px 9px;border-radius:99px;font-weight:700;font-size:11px;background:radial-gradient(circle at 35% 30%,#ffe98f,var(--gold));color:#7a4d00;border:2px solid var(--goldd)">$${c.value}M</span>`).join("")}</div>`:''}
       <div class="row" style="justify-content:space-between;margin-bottom:4px">
@@ -907,7 +966,7 @@ function renderGame(){
   // wire wild reassignment on table — and mark them as interactive
   if(myTurn){
     Object.keys(my.props).forEach(col=>{
-      (my.props[col]||[]).forEach(card=>{
+      propsIn(my,col).forEach(card=>{
         if(card.kind==="wild"){
           const node=[...el.querySelectorAll('.card')].find(n=>n.dataset.id==card.id && n.closest('.hand')===null);
           if(node){ node.style.cursor="pointer"; node.style.outline="2px dashed rgba(255,216,77,.7)"; node.title="Tap to move this wild to another color"; node.onclick=()=>chooseWildMove(card,col); }
@@ -948,6 +1007,7 @@ function renderInter(){
       <div class="muted small" style="text-transform:uppercase;letter-spacing:2px;margin:6px 0 4px;color:var(--coral)">${esc(th.kind)} incoming</div>
       <div class="disp" style="font-size:22px;line-height:1.2;margin-bottom:4px;color:#fff">${esc(th.attacker)} ${esc(th.verb)}<br><span style="color:var(--gold)">${esc(th.what)}</span></div>
       <p class="muted small" style="margin:8px 0 16px">${esc(summary)}</p>
+      ${th.risk?`<p class="small" style="margin:-10px 0 16px;font-weight:700;color:${th.risk.level==='danger'?'var(--coral)':'var(--gold)'}">${th.risk.level==='danger'?'⚠️':'⚠'} ${esc(th.risk.message)}</p>`:''}
       <div id="jsnMain">
         <button class="tbtn coral jsn-pulse" style="width:100%;font-family:var(--disp);font-size:19px;margin-bottom:8px" onclick="window._jsn(true)">🚫 JUST SAY NO!</button>
         <button class="tbtn slate" style="width:100%" onclick="window._jsnLet()">Let it happen…</button>
@@ -982,11 +1042,25 @@ function summarize(pend){
     default:return `${a} played an action against you.`;
   }
 }
+// Would surrendering this property card complete/win a set for the creditor?
+// Flags it in the payment picker so the player doesn't hand over a game-winner
+// by accident. Cash (bank / loc "bank") is always risk-free.
+function payRisk(card, loc, creditor){
+  if(loc==="bank") return null;
+  const color=card.color||loc, risk=wouldCompleteSet(creditor,color);
+  if(!risk.completes) return null;
+  return risk.winsGame
+    ? {level:"danger",sortIndex:3,message:`This wins them the game! Completes their ${SETS[color].label} set.`}
+    : {level:"caution",sortIndex:2,message:`Completes their ${SETS[color].label} set. Consider paying cash or a different property.`};
+}
 function payOverlay(it){
   const my=G.players[G.you];
+  const creditor=G.players[G.pend.src];
   const assets=[];
   (my.bank||[]).forEach(c=>assets.push({card:c,loc:"bank"}));
-  ORDER.forEach(col=>(my.props[col]||[]).forEach(c=>{ if(!(c.kind==="wild"&&c.colors==="all")) assets.push({card:c,loc:col}); }));
+  ORDER.forEach(col=>propsIn(my,col).forEach(c=>{ if(!(c.kind==="wild"&&c.colors==="all")) assets.push({card:c,loc:col}); }));
+  assets.forEach(a=>{ a.risk=payRisk(a.card,a.loc,creditor); });
+  assets.sort((a,b)=>(a.risk?a.risk.sortIndex:(a.loc==="bank"?0:1))-(b.risk?b.risk.sortIndex:(b.loc==="bank"?0:1)));
   if(!pickerState||pickerState.kind!=="pay") pickerState={kind:"pay",sel:[]};
   const sel=pickerState.sel;
   const total=assets.filter(a=>sel.includes(a.card.id)).reduce((s,a)=>s+a.card.value,0);
@@ -995,8 +1069,8 @@ function payOverlay(it){
     <div class="muted small" style="text-transform:uppercase;letter-spacing:2px">Payment due</div>
     <div class="disp" style="font-size:22px;margin:2px 0 4px">Pay ${G.players[G.pend.src].name} $${it.amount}M</div>
     <p class="muted small" style="margin-bottom:10px">No change is given. If you can't cover it, hand over everything.</p>
-    <div class="row" style="gap:10px;max-height:260px;overflow-y:auto;padding-top:4px">
-      ${assets.map(a=>cardHTML(a.card,{small:true,selected:sel.includes(a.card.id),asColor:a.loc!=="bank"&&a.card.kind==="wild"?a.loc:null,click:true})).join("") || '<span class="muted">Nothing to pay with.</span>'}
+    <div class="row" style="gap:10px;max-height:260px;overflow-y:auto;padding-top:4px;flex-wrap:wrap">
+      ${assets.map(a=>`<div style="max-width:${a.risk?90:66}px">${cardHTML(a.card,{small:true,selected:sel.includes(a.card.id),asColor:a.loc!=="bank"&&a.card.kind==="wild"?a.loc:null,click:true})}${a.risk?`<div class="muted small" style="color:${a.risk.level==='danger'?'var(--coral)':'var(--gold)'};font-weight:700;margin-top:3px;line-height:1.2">${a.risk.level==='danger'?'⚠️':'⚠'} ${esc(a.risk.message)}</div>`:''}</div>`).join("") || '<span class="muted">Nothing to pay with.</span>'}
     </div>
     <div class="row" style="margin-top:12px;gap:12px">
       <span style="font-weight:700;color:${total>=it.amount?'#8aef9f':'var(--gold)'}">Selected: $${total}M</span>
@@ -1036,10 +1110,10 @@ function openCard(c){
   if(a==="passgo") opts.push({label:"Play — draw 2",fn:()=>emitAction(c,{})});
   if(a==="birthday") opts.push({label:"Play — everyone pays $2M",fn:()=>emitAction(c,{})});
   if(a==="debtcollector") opts.push({label:"Play — pick who pays $5M",fn:()=>{pickerState={kind:"pickPlayer",card:c};renderPicker();}});
-  if(a==="slydeal"){ const any=others.some(o=>ORDER.some(col=>!isFull(G.players[o],col)&&propsIn(G.players[o],col).length>0)); opts.push({label:"Play — steal a property",disabled:!any,fn:()=>{pickerState={kind:"slyPick",card:c};renderPicker();}}); }
-  if(a==="forceddeal"){ const mine=ORDER.some(col=>!isFull(my,col)&&propsIn(my,col).length>0); const theirs=others.some(o=>ORDER.some(col=>!isFull(G.players[o],col)&&propsIn(G.players[o],col).length>0)); opts.push({label:"Play — swap a property",disabled:!(mine&&theirs),fn:()=>{pickerState={kind:"forcedMine",card:c};renderPicker();}}); }
+  if(a==="slydeal"){ const any=others.some(o=>ORDER.some(col=>stealableCards(G.players[o],col).length>0)); opts.push({label:"Play — steal a property",disabled:!any,fn:()=>{pickerState={kind:"slyPick",card:c};renderPicker();}}); }
+  if(a==="forceddeal"){ const mine=ORDER.some(col=>stealableCards(my,col).length>0); const theirs=others.some(o=>ORDER.some(col=>stealableCards(G.players[o],col).length>0)); opts.push({label:"Play — swap a property",disabled:!(mine&&theirs),fn:()=>{pickerState={kind:"forcedMine",card:c};renderPicker();}}); }
   if(a==="dealbreaker"){ const any=others.some(o=>fullColors(G.players[o]).length>0); opts.push({label:"Play — steal a full set",disabled:!any,fn:()=>{pickerState={kind:"breakPick",card:c};renderPicker();}}); }
-  if(a==="house"||a==="hotel"){ const elig=fullColors(my).filter(col=>{ if(col==="transit"||col==="utility")return false; const hH=bldsIn(my,col).some(b=>b.action==="house"),hHo=bldsIn(my,col).some(b=>b.action==="hotel"); return a==="house"?!hH:hH&&!hHo;}); opts.push({label:"Play — add to a full set",disabled:!elig.length,fn:()=>{pickerState={kind:"buildPick",card:c,elig};renderPicker();}}); }
+  if(a==="house"||a==="hotel"){ const elig=fullColors(my).filter(col=>col!=="transit"&&col!=="utility"&&eligiblePileForBuilding(my,col,a)); opts.push({label:"Play — add to a full set",disabled:!elig.length,fn:()=>{pickerState={kind:"buildPick",card:c,elig};renderPicker();}}); }
   if(a==="doublerent") opts.push({label:"ℹ️ Pairs with a Rent card",disabled:true,fn:()=>{}});
   if(a==="justsayno") opts.push({label:"ℹ️ Auto-plays when you're targeted",disabled:true,fn:()=>{}});
   opts.push({label:`Bank as $${c.value}M`,fn:()=>{socket.emit("playCard",{cardId:c.id,as:"bank"},ack);pickerState=null;render();}});
@@ -1094,16 +1168,16 @@ function renderPicker(){
     document.querySelectorAll(".overlay.picker .tbtn[data-c]").forEach(n=>n.onclick=()=>emitAction(ps.card,{target:+n.dataset.t,color:n.dataset.c}));
   }
   else if(ps.kind==="slyPick"){
-    showOverlay("picker",`<div class="disp" style="font-size:20px;margin-bottom:12px">Steal which property?</div>${others.map(o=>{const groups=ORDER.filter(c=>!isFull(o.p,c)&&propsIn(o.p,c).length>0);if(!groups.length)return"";return `<div style="margin-bottom:10px"><div class="gold small" style="font-weight:700;margin-bottom:4px">${o.p.name}</div><div class="row">${groups.flatMap(c=>propsIn(o.p,c).map(card=>`<span data-t="${o.i}" data-c="${c}" data-id="${card.id}" style="cursor:pointer">${cardHTML(card,{small:true,asColor:card.kind==="wild"?card.color:null,click:true})}</span>`)).join("")}</div></div>`;}).join("")}${close}`);
+    showOverlay("picker",`<div class="disp" style="font-size:20px;margin-bottom:12px">Steal which property?</div>${others.map(o=>{const groups=ORDER.filter(c=>stealableCards(o.p,c).length>0);if(!groups.length)return"";return `<div style="margin-bottom:10px"><div class="gold small" style="font-weight:700;margin-bottom:4px">${o.p.name}</div><div class="row">${groups.flatMap(c=>stealableCards(o.p,c).map(card=>`<span data-t="${o.i}" data-c="${c}" data-id="${card.id}" style="cursor:pointer">${cardHTML(card,{small:true,asColor:card.kind==="wild"?card.color:null,click:true})}</span>`)).join("")}</div></div>`;}).join("")}${close}`);
     document.querySelectorAll(".overlay.picker [data-id]").forEach(n=>n.onclick=()=>emitAction(ps.card,{target:+n.dataset.t,color:n.dataset.c,targetCardId:+n.dataset.id}));
   }
   else if(ps.kind==="forcedMine"){
-    const groups=ORDER.filter(c=>!isFull(my,c)&&propsIn(my,c).length>0);
-    showOverlay("picker",`<div class="disp" style="font-size:20px;margin-bottom:12px">Offer which of yours?</div><div class="row">${groups.flatMap(c=>propsIn(my,c).map(card=>`<span data-c="${c}" data-id="${card.id}" style="cursor:pointer">${cardHTML(card,{small:true,asColor:card.kind==="wild"?card.color:null,click:true})}</span>`)).join("")}</div>${close}`);
+    const groups=ORDER.filter(c=>stealableCards(my,c).length>0);
+    showOverlay("picker",`<div class="disp" style="font-size:20px;margin-bottom:12px">Offer which of yours?</div><div class="row">${groups.flatMap(c=>stealableCards(my,c).map(card=>`<span data-c="${c}" data-id="${card.id}" style="cursor:pointer">${cardHTML(card,{small:true,asColor:card.kind==="wild"?card.color:null,click:true})}</span>`)).join("")}</div>${close}`);
     document.querySelectorAll(".overlay.picker [data-id]").forEach(n=>n.onclick=()=>{ ps.myColor=n.dataset.c; ps.myId=+n.dataset.id; ps.kind="forcedTheirs"; renderPicker(); });
   }
   else if(ps.kind==="forcedTheirs"){
-    showOverlay("picker",`<div class="disp" style="font-size:20px;margin-bottom:12px">Take which of theirs?</div>${others.map(o=>{const groups=ORDER.filter(c=>!isFull(o.p,c)&&propsIn(o.p,c).length>0);if(!groups.length)return"";return `<div style="margin-bottom:10px"><div class="gold small" style="font-weight:700;margin-bottom:4px">${o.p.name}</div><div class="row">${groups.flatMap(c=>propsIn(o.p,c).map(card=>`<span data-t="${o.i}" data-c="${c}" data-id="${card.id}" style="cursor:pointer">${cardHTML(card,{small:true,asColor:card.kind==="wild"?card.color:null,click:true})}</span>`)).join("")}</div></div>`;}).join("")}${close}`);
+    showOverlay("picker",`<div class="disp" style="font-size:20px;margin-bottom:12px">Take which of theirs?</div>${others.map(o=>{const groups=ORDER.filter(c=>stealableCards(o.p,c).length>0);if(!groups.length)return"";return `<div style="margin-bottom:10px"><div class="gold small" style="font-weight:700;margin-bottom:4px">${o.p.name}</div><div class="row">${groups.flatMap(c=>stealableCards(o.p,c).map(card=>`<span data-t="${o.i}" data-c="${c}" data-id="${card.id}" style="cursor:pointer">${cardHTML(card,{small:true,asColor:card.kind==="wild"?card.color:null,click:true})}</span>`)).join("")}</div></div>`;}).join("")}${close}`);
     document.querySelectorAll(".overlay.picker [data-id]").forEach(n=>n.onclick=()=>emitAction(ps.card,{target:+n.dataset.t,theirColor:n.dataset.c,theirId:+n.dataset.id,myColor:ps.myColor,myId:ps.myId}));
   }
   else if(ps.kind==="buildPick"){

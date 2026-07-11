@@ -8,7 +8,8 @@ import { dirname, join } from "path";
 import {
   createGame, viewFor, step, endTurn, advance, botStep, checkWin,
   removeHand, placeProp, draw, log, announce, banner, transfer, endOfTurnAlerts, rentFor, propsIn, isFull, fullColors,
-  bldsIn, payAssets, transferAssets, bankTotal, SETS, ORDER, ACT,
+  stealableCards, eligiblePileForBuilding, detachBuildingsIfBroken,
+  payAssets, transferAssets, bankTotal, SETS, ORDER, ACT,
 } from "./engine.js";
 import { initTelemetry, record as tRecord, buildReport, isEnabled as tEnabled } from "./telemetry.js";
 import { activeTheme, activeThemeId } from "./themes.js";
@@ -60,7 +61,7 @@ function verifyCardCount(room, context) {
   let n = g.deck.length + g.discard.length;
   g.players.forEach((p) => {
     n += (p.hand || []).length + (p.bank || []).length;
-    Object.values(p.props || {}).forEach((arr) => { n += arr.length; });
+    Object.values(p.props || {}).forEach((piles) => piles.forEach((pl) => { n += pl.cards.length + pl.buildings.length; }));
   });
   if (n !== expected) {
     console.error(`[CARD-COUNT] Room ${room.code} has ${n} cards (expected ${expected}) after: ${context}`);
@@ -101,6 +102,7 @@ function pushGameViews(room) {
     else if (a.kind === "passgo") line = `🎲 ${a.actor} hits Pass Go`;
     else if (a.kind === "house" || a.kind === "hotel") line = `🏠 ${a.actor} ${a.impact}`;
     else if (a.kind === "wild") line = `🌈 ${a.actor} plays a wild (${a.impact})`;
+    else if (a.kind === "rainbowwild") line = `🌈 ${a.impact}`;
     else if (a.kind === "banner") line = `${a.bannerEmoji || "📣"} ${a.bannerTitle}`;
     else if (a.kind === "result") line = a.impact;
     if (line) io.to(room.code).emit("chat", { name: "📣 PLAY-BY-PLAY", text: line, ts: Date.now(), system: true });
@@ -361,7 +363,11 @@ io.on("connection", (socket) => {
     if (card.kind === "prop") { removeHand(p, cardId); placeProp(p, card); g.plays--; g.lastBank = null; log(g, `${p.name} plays ${card.name}.`); return; }
     if (card.kind === "wild") {
       const col = (card.colors === "all" ? ORDER : card.colors).includes(as) ? as : (card.colors === "all" ? "pink" : card.colors[0]);
-      removeHand(p, cardId); card.color = col; placeProp(p, card); g.plays--; g.lastBank = null; log(g, `${p.name} plays a wild as ${SETS[col].label}.`); announce(g, { kind: "wild", actor: me, impact: `Wild → ${SETS[col].label}` }); return;
+      removeHand(p, cardId); card.color = col; placeProp(p, card); g.plays--; g.lastBank = null;
+      log(g, `${p.name} plays a wild as ${SETS[col].label}.`);
+      if (card.colors === "all") announce(g, { kind: "rainbowwild", actor: me, impact: `Rainbow Wild → ${SETS[col].label}. Targetable by Sly Deal, Forced Deal, or Deal Breaker on that set.` });
+      else announce(g, { kind: "wild", actor: me, impact: `Wild → ${SETS[col].label}` });
+      return;
     }
     // Rent or action card banked as money (any non-property card with a value).
     if (as === "bank") {
@@ -395,27 +401,27 @@ io.on("connection", (socket) => {
       const { target, color, targetCardId } = payload;
       if (!validIdx(g, target) || !validColor(color) || !validCardId(targetCardId)) return;
       const tp = g.players[target];
-      if (!others.includes(target) || isFull(tp, color)) return;
-      if (!propsIn(tp, color).some((c) => c.id === targetCardId)) return;
+      if (!others.includes(target)) return;
+      // Only cards outside a complete pile are stealable — an overflow pile of the
+      // same color remains fair game even while another pile of it is complete.
+      if (!stealableCards(tp, color).some((c) => c.id === targetCardId)) return;
       removeHand(p, cardId); g.discard.push(card); g.plays--; log(g, `${p.name} plays Sly Deal on ${tp.name}.`); announce(g, { kind: "slydeal", actor: me, target, impact: "Swipes a property!" }); g.pend = { type: "sly", src: me, queue: [target], fromColor: color, cardId: targetCardId }; step(g); return;
     }
     if (action === "forceddeal") {
       const { target, theirColor, theirId, myColor, myId } = payload;
       if (!validIdx(g, target) || !validColor(theirColor) || !validColor(myColor) || !validCardId(theirId) || !validCardId(myId)) return;
       const tp = g.players[target];
-      if (!others.includes(target) || isFull(tp, theirColor) || isFull(p, myColor)) return;
-      if (!propsIn(tp, theirColor).some((c) => c.id === theirId)) return;
-      if (!propsIn(p, myColor).some((c) => c.id === myId)) return;
+      if (!others.includes(target)) return;
+      if (!stealableCards(tp, theirColor).some((c) => c.id === theirId)) return;
+      if (!stealableCards(p, myColor).some((c) => c.id === myId)) return;
       removeHand(p, cardId); g.discard.push(card); g.plays--; log(g, `${p.name} plays Forced Deal on ${tp.name}.`); announce(g, { kind: "forceddeal", actor: me, target, impact: "Forces a swap!" }); g.pend = { type: "forced", src: me, queue: [target], theirColor, theirId, myColor, myId }; step(g); return;
     }
     if (action === "house" || action === "hotel") {
       const { color } = payload;
-      if (!validColor(color) || !isFull(p, color) || color === "transit" || color === "utility") return;
-      const hasHouse = bldsIn(p, color).some((b) => b.action === "house");
-      const hasHotel = bldsIn(p, color).some((b) => b.action === "hotel");
-      if (action === "house" && hasHouse) return;
-      if (action === "hotel" && (!hasHouse || hasHotel)) return;
-      removeHand(p, cardId); p.props[color].push(card); g.plays--; log(g, `${p.name} adds a ${ACT[action].name} to ${SETS[color].label}.`); announce(g, { kind: action, actor: me, impact: `Boosts ${SETS[color].label} rent` }); return;
+      if (!validColor(color) || color === "transit" || color === "utility") return;
+      const pile = eligiblePileForBuilding(p, color, action);
+      if (!pile) return;
+      removeHand(p, cardId); pile.buildings.push(card); g.plays--; log(g, `${p.name} adds a ${ACT[action].name} to ${SETS[color].label}.`); announce(g, { kind: action, actor: me, impact: `Boosts ${SETS[color].label} rent` }); return;
     }
   }));
 
@@ -443,15 +449,24 @@ io.on("connection", (socket) => {
 
   socket.on("moveWild", withTurn((room, g, me, { cardId, fromColor, toColor }) => {
     const p = g.players[me];
-    const arr = p.props[fromColor] || [];
-    const card = arr.find((x) => x.id === cardId && x.kind === "wild");
+    const card = propsIn(p, fromColor).find((x) => x.id === cardId && x.kind === "wild");
     if (!card) return;
     const valid = card.colors === "all" ? ORDER : card.colors;
     if (!valid.includes(toColor)) return;
-    p.props[fromColor] = arr.filter((x) => x.id !== cardId);
+    const piles = p.props[fromColor] || [];
+    const size = SETS[fromColor].size;
+    for (const pl of piles) {
+      const idx = pl.cards.findIndex((c) => c.id === cardId);
+      if (idx === -1) continue;
+      pl.cards.splice(idx, 1);
+      detachBuildingsIfBroken(g, pl, size);
+      break;
+    }
+    p.props[fromColor] = piles.filter((pl) => pl.cards.length > 0 || pl.buildings.length > 0);
     if (!p.props[fromColor].length) delete p.props[fromColor];
     card.color = toColor; placeProp(p, card);
     log(g, `${p.name} moves a wild to ${SETS[toColor].label}.`);
+    if (card.colors === "all") announce(g, { kind: "rainbowwild", actor: me, impact: `Rainbow Wild moved to ${SETS[toColor].label}. Targetable by Sly Deal, Forced Deal, or Deal Breaker on that set.` });
   }));
 
   socket.on("endTurn", withTurn((room, g, me) => {

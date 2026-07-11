@@ -28,7 +28,7 @@ export const ACT = {
   doublerent:    { name: "Double The Rent",  desc: "Play with a Rent card to double it.", v: 1 },
 };
 
-export const BOT_NAMES = ["Bot Biggie Fudge", "Bot Cheeto", "Bot Smitty", "Bot Nips", "Bot Lil' Dawg", "Bot Hambino", "Bot Slushy", "Bot Dulce", "Bot Ramirez", "Bot Nantucky"];
+export const BOT_NAMES = ["Bot Biggie Fudge", "Bot Cheeto", "Bot Smitty", "Bot Nips", "Bot Lil' Dawg", "Bot Hambino", "Bot Slushy", "Bot Dulce", "Bot Ramirez", "Bot Nantucky", "Claire", "scale_B", "Joey", "jerbea"];
 
 // South Florida / 954 flavor quips, occasionally dropped into the log for vibe.
 export const QUIPS = [
@@ -113,26 +113,78 @@ export function buildDeck() {
   return shuffle(d);
 }
 
-export const propsIn = (p, c) => (p.props[c] || []).filter((x) => x.kind === "prop" || x.kind === "wild");
-export const bldsIn = (p, c) => (p.props[c] || []).filter((x) => x.kind === "action");
-export const isFull = (p, c) => propsIn(p, c).length >= SETS[c].size;
+// ---- property piles ----
+// p.props[color] is an array of piles: { cards: [...prop/wild cards], buildings: [...house/hotel cards] }.
+// A pile never holds more than SETS[color].size cards; a 4th card of a color that's
+// already full starts a new pile (official rule: lets a hoarded color form a 2nd set).
+export const propsIn = (p, c) => (p.props[c] || []).flatMap((pl) => pl.cards);
+export const bldsIn = (p, c) => (p.props[c] || []).flatMap((pl) => pl.buildings);
+export const isFull = (p, c) => (p.props[c] || []).some((pl) => pl.cards.length >= SETS[c].size);
 export const fullColors = (p) => ORDER.filter((c) => isFull(p, c));
 export const bankTotal = (p) => p.bank.reduce((s, c) => s + c.value, 0);
 
+// Total number of complete piles across all colors — this is what counts toward
+// the 3-set win, so hoarding 2 complete sets of the same color counts as 2.
+export function completePileCount(p) {
+  let n = 0;
+  ORDER.forEach((c) => (p.props[c] || []).forEach((pl) => { if (pl.cards.length >= SETS[c].size) n++; }));
+  return n;
+}
+// Cards of this color that are NOT part of a complete pile — these remain valid
+// Sly Deal / Forced Deal targets even while another pile of the same color is full.
+export function stealableCards(p, c) {
+  return (p.props[c] || []).filter((pl) => pl.cards.length < SETS[c].size).flatMap((pl) => pl.cards);
+}
+// The complete pile of this color to attach a house/hotel to (the one that still
+// needs it), or null if none qualifies.
+export function eligiblePileForBuilding(p, c, kind) {
+  const piles = (p.props[c] || []).filter((pl) => pl.cards.length >= SETS[c].size);
+  return piles.find((pl) => {
+    const hasHouse = pl.buildings.some((b) => b.action === "house");
+    const hasHotel = pl.buildings.some((b) => b.action === "hotel");
+    return kind === "house" ? !hasHouse : hasHouse && !hasHotel;
+  }) || null;
+}
+// When a color has more than one complete pile (rare — needs 2x the color's
+// properties), Deal Breaker takes the most valuable one; the rest stay put.
+function bestCompletePile(p, c) {
+  const piles = (p.props[c] || []).filter((pl) => pl.cards.length >= SETS[c].size);
+  return piles.sort((a, b) => pileValue(b) - pileValue(a))[0] || null;
+}
+function pileValue(pl) {
+  return pl.cards.reduce((s, x) => s + (x.value || 0), 0) + pl.buildings.reduce((s, x) => s + (x.value || 0), 0);
+}
+// Call after removing a card from a pile that had buildings on it. If the pile
+// is still complete nothing happens; otherwise its houses/hotels are discarded
+// (a broken set can't hold buildings).
+export function detachBuildingsIfBroken(g, pile, size) {
+  if (!pile.buildings.length || pile.cards.length >= size) return;
+  const detached = pile.buildings.splice(0, pile.buildings.length);
+  detached.forEach((b) => g.discard.push(b));
+  return detached;
+}
+
 export function rentFor(p, c) {
-  const n = Math.min(propsIn(p, c).length, SETS[c].size);
-  if (n === 0) return 0;
-  let r = SETS[c].rent[n - 1];
-  bldsIn(p, c).forEach((b) => (r += b.action === "house" ? 3 : 4));
-  return r;
+  const size = SETS[c].size;
+  let total = 0;
+  (p.props[c] || []).forEach((pl) => {
+    const n = Math.min(pl.cards.length, size);
+    if (n === 0) return;
+    let r = SETS[c].rent[n - 1];
+    pl.buildings.forEach((b) => (r += b.action === "house" ? 3 : 4));
+    total += r;
+  });
+  return total;
 }
 export function payAssets(p) {
   const a = [];
   p.bank.forEach((c) => a.push({ card: c, loc: "bank" }));
   ORDER.forEach((col) =>
-    (p.props[col] || []).forEach((c) => {
-      if (!(c.kind === "wild" && c.colors === "all")) a.push({ card: c, loc: col });
-    })
+    (p.props[col] || []).forEach((pl) =>
+      pl.cards.forEach((c) => {
+        if (!(c.kind === "wild" && c.colors === "all")) a.push({ card: c, loc: col });
+      })
+    )
   );
   return a;
 }
@@ -201,23 +253,41 @@ export function removeHand(p, id) {
   p.hand = p.hand.filter((x) => x.id !== id);
   return c;
 }
+// Places a card into the most-progressed pile of its color that still has room;
+// starts a fresh pile if every existing pile of that color is already full.
 export function placeProp(p, card) {
   const col = card.color;
   if (!p.props[col]) p.props[col] = [];
-  p.props[col].push(card);
+  const piles = p.props[col];
+  const size = SETS[col].size;
+  let pile = piles.filter((pl) => pl.cards.length < size).sort((a, b) => b.cards.length - a.cards.length)[0];
+  if (!pile) { pile = { cards: [], buildings: [] }; piles.push(pile); }
+  pile.cards.push(card);
+}
+// Removes a specific card (by id) from wherever it lives in a color's piles.
+// Detaches buildings if that pile drops below complete, and prunes empty piles.
+function removeFromPiles(g, p, col, cardId) {
+  const piles = p.props[col] || [];
+  const size = SETS[col].size;
+  for (const pl of piles) {
+    const idx = pl.cards.findIndex((c) => c.id === cardId);
+    if (idx === -1) continue;
+    const [card] = pl.cards.splice(idx, 1);
+    detachBuildingsIfBroken(g, pl, size);
+    p.props[col] = piles.filter((x) => x.cards.length > 0 || x.buildings.length > 0);
+    if (!p.props[col].length) delete p.props[col];
+    return card;
+  }
+  return null;
 }
 export function transferAssets(g, fromIdx, toIdx, picks) {
   const from = g.players[fromIdx], to = g.players[toIdx];
   picks.forEach(({ card, loc }) => {
     if (loc === "bank") from.bank = from.bank.filter((c) => c.id !== card.id);
-    else {
-      from.props[loc] = from.props[loc].filter((c) => c.id !== card.id);
-      if (from.props[loc].length === 0) delete from.props[loc];
-    }
+    else removeFromPiles(g, from, loc, card.id);
     if (card.kind === "prop" || card.kind === "wild") {
-      const col = card.kind === "prop" ? card.color : card.color || card.colors[0];
-      if (!to.props[col]) to.props[col] = [];
-      to.props[col].push(card);
+      if (card.kind === "wild" && !card.color) card.color = card.colors[0];
+      placeProp(to, card);
     } else to.bank.push(card);
   });
 }
@@ -243,7 +313,7 @@ export function checkWin(g) {
     }
   }
   g.players.forEach((p, i) => {
-    if (fullColors(p).length >= 3) {
+    if (completePileCount(p) >= 3) {
       g.winner = i;
       g.inter = { kind: "gameover" };
       log(g, `🏆 ${p.name} wins with 3 complete sets!`);
@@ -251,19 +321,32 @@ export function checkWin(g) {
   });
 }
 
+// Would giving this color to `thief` complete (or win) a set for them? Used to
+// warn the Just Say No decider that blocking a steal matters.
+function completionRisk(thief, color) {
+  const size = SETS[color].size;
+  const openPiles = (thief.props[color] || []).filter((pl) => pl.cards.length < size);
+  const best = openPiles.reduce((m, pl) => Math.max(m, pl.cards.length), 0);
+  if (best !== size - 1) return null;
+  if (completePileCount(thief) >= 2) {
+    return { level: "danger", message: `Blocking this stops them from completing ${SETS[color].label} and WINNING THE GAME.` };
+  }
+  return { level: "caution", message: `Blocking this stops them from completing their ${SETS[color].label} set.` };
+}
+
 // Describe what a pending attack threatens, for the dramatic "react" beat shown
-// to the human who can Just Say No. Returns { attacker, verb, what, emoji, kind }.
+// to the human who can Just Say No. Returns { attacker, verb, what, emoji, kind, risk }.
 export function describeThreat(g, ef) {
   const attacker = g.players[ef.src]?.name || "Someone";
   const targetIdx = ef.queue && ef.queue.length ? ef.queue[0] : null;
   if (ef.type === "sly") {
     const tp = targetIdx != null ? g.players[targetIdx] : null;
-    const card = tp ? (tp.props[ef.fromColor] || []).find((c) => c.id === ef.cardId) : null;
+    const card = tp ? propsIn(tp, ef.fromColor).find((c) => c.id === ef.cardId) : null;
     const label = card ? cardLabel(card) : (SETS[ef.fromColor]?.label || "a property");
-    return { attacker, verb: "is eyeing", what: `your ${label}`, emoji: "🕶️", kind: "Sly Deal" };
+    return { attacker, verb: "is eyeing", what: `your ${label}`, emoji: "🕶️", kind: "Sly Deal", risk: completionRisk(g.players[ef.src], ef.fromColor) };
   }
   if (ef.type === "forced") {
-    return { attacker, verb: "wants to swap for", what: `your ${SETS[ef.theirColor]?.label || "property"}`, emoji: "🔁", kind: "Forced Deal" };
+    return { attacker, verb: "wants to swap for", what: `your ${SETS[ef.theirColor]?.label || "property"}`, emoji: "🔁", kind: "Forced Deal", risk: completionRisk(g.players[ef.src], ef.theirColor) };
   }
   if (ef.type === "break") {
     return { attacker, verb: "is about to steal", what: `your whole ${SETS[ef.color]?.label || ""} set!`, emoji: "💥", kind: "Deal Breaker" };
@@ -305,46 +388,38 @@ export function step(g) {
       log(g, `Action against ${g.players[t].name} was cancelled.`);
     } else if (ef.type === "sly") {
       const tp = g.players[t], sp = g.players[ef.src];
-      const arr = tp.props[ef.fromColor] || [];
-      const card = arr.find((c) => c.id === ef.cardId);
+      const card = propsIn(tp, ef.fromColor).find((c) => c.id === ef.cardId);
       if (card) {
-        tp.props[ef.fromColor] = arr.filter((c) => c.id !== card.id);
-        if (!tp.props[ef.fromColor].length) delete tp.props[ef.fromColor];
-        const col = card.kind === "prop" ? card.color : card.color || ef.fromColor;
-        if (!sp.props[col]) sp.props[col] = [];
-        sp.props[col].push(card);
+        removeFromPiles(g, tp, ef.fromColor, card.id);
+        if (!card.color) card.color = ef.fromColor;
+        placeProp(sp, card);
         log(g, `🕶️ ${sp.name} steals ${cardLabel(card)} from ${tp.name}.`);
         announce(g, { kind: "result", actor: ef.src, target: t, impact: `🕶️ ${sp.name} stole ${cardLabel(card)} from ${tp.name}` });
         transfer(g, { fromIdx: t, toIdx: ef.src, dir: "property", label: cardLabel(card) });
       }
     } else if (ef.type === "forced") {
       const tp = g.players[t], sp = g.players[ef.src];
-      const theirArr = tp.props[ef.theirColor] || [];
-      const myArr = sp.props[ef.myColor] || [];
-      const theirCard = theirArr.find((c) => c.id === ef.theirId);
-      const myCard = myArr.find((c) => c.id === ef.myId);
+      const theirCard = propsIn(tp, ef.theirColor).find((c) => c.id === ef.theirId);
+      const myCard = propsIn(sp, ef.myColor).find((c) => c.id === ef.myId);
       if (theirCard && myCard) {
-        tp.props[ef.theirColor] = theirArr.filter((c) => c.id !== theirCard.id);
-        if (!tp.props[ef.theirColor].length) delete tp.props[ef.theirColor];
-        sp.props[ef.myColor] = myArr.filter((c) => c.id !== myCard.id);
-        if (!sp.props[ef.myColor].length) delete sp.props[ef.myColor];
-        const tc = theirCard.kind === "prop" ? theirCard.color : theirCard.color || ef.theirColor;
-        const mc = myCard.kind === "prop" ? myCard.color : myCard.color || ef.myColor;
-        if (!sp.props[tc]) sp.props[tc] = [];
-        sp.props[tc].push(theirCard);
-        if (!tp.props[mc]) tp.props[mc] = [];
-        tp.props[mc].push(myCard);
+        removeFromPiles(g, tp, ef.theirColor, theirCard.id);
+        removeFromPiles(g, sp, ef.myColor, myCard.id);
+        if (!theirCard.color) theirCard.color = ef.theirColor;
+        if (!myCard.color) myCard.color = ef.myColor;
+        placeProp(sp, theirCard);
+        placeProp(tp, myCard);
         log(g, `🔁 ${sp.name} forces a trade with ${tp.name}.`);
         announce(g, { kind: "result", actor: ef.src, target: t, impact: `🔁 ${sp.name} swapped their ${cardLabel(myCard)} for ${tp.name}'s ${cardLabel(theirCard)}` });
         transfer(g, { fromIdx: t, toIdx: ef.src, dir: "property", label: cardLabel(theirCard) });
       }
     } else if (ef.type === "break") {
       const tp = g.players[t], sp = g.players[ef.src];
-      const setCards = tp.props[ef.color] || [];
-      if (setCards.length) {
-        delete tp.props[ef.color];
+      const pile = bestCompletePile(tp, ef.color);
+      if (pile) {
+        tp.props[ef.color] = (tp.props[ef.color] || []).filter((pl) => pl !== pile);
+        if (!tp.props[ef.color].length) delete tp.props[ef.color];
         if (!sp.props[ef.color]) sp.props[ef.color] = [];
-        sp.props[ef.color] = sp.props[ef.color].concat(setCards);
+        sp.props[ef.color].push(pile);
         log(g, `💥 ${sp.name} breaks ${tp.name}'s ${SETS[ef.color].label} set!`);
         announce(g, { kind: "result", actor: ef.src, target: t, impact: `💥 ${sp.name} stole ${tp.name}'s whole ${SETS[ef.color].label} set!`, big: true });
         transfer(g, { fromIdx: t, toIdx: ef.src, dir: "property", label: `${SETS[ef.color].label} set` });
@@ -383,6 +458,7 @@ export function advance(g) {
     }
   }
   g.cur = (g.cur + 1) % g.players.length;
+  if (g.cur === 0) g.roundNumber = (g.roundNumber || 1) + 1;
   g.plays = 3;
   const p = g.players[g.cur];
   draw(g, g.cur, p.hand.length === 0 ? 5 : 2);
@@ -426,6 +502,19 @@ export function endOfTurnAlerts(g, p) {
 }
 
 /* ---------------- bots ---------------- */
+// Bank-floor economics: the biggest common early-game cash hit is Debt Collector
+// ($5M); Birthday is $2M per opponent. $5M covers the worst single hit.
+const SAFE_BANK_FLOOR = 5;
+const EARLY_GAME_ROUNDS = 2;
+// Actions worth more as leverage than as cash, even early — never auto-bank these.
+const HOLD_ACTIONS = new Set(["dealbreaker", "justsayno", "slydeal", "forceddeal"]);
+function isCheapInsurance(card) {
+  if (card.kind === "money") return true;
+  if (card.kind === "action" && HOLD_ACTIONS.has(card.action)) return false;
+  if (card.kind === "action" || card.kind === "rent") return (card.value || 0) <= 3;
+  return false;
+}
+
 // Genius defense: block any steal of a property, any deal breaker, and big money
 // demands — but only when blocking is worth the JSN (always worth it vs set/prop theft).
 function botWantsJSN(ef, g, meIdx) {
@@ -443,7 +532,8 @@ function botPay(p, amt) {
   const assets = payAssets(p);
   const bank = assets.filter((a) => a.loc === "bank").sort((a, b) => a.card.value - b.card.value);
   const props = assets.filter((a) => a.loc !== "bank").sort((a, b) => {
-    const af = isFull(p, a.loc) ? 1 : 0, bf = isFull(p, b.loc) ? 1 : 0;
+    const af = stealableCards(p, a.loc).some((c) => c.id === a.card.id) ? 0 : 1; // give up overflow before a complete pile
+    const bf = stealableCards(p, b.loc).some((c) => c.id === b.card.id) ? 0 : 1;
     return af - bf || a.card.value - b.card.value;
   });
   const picks = [];
@@ -454,9 +544,10 @@ function botPay(p, amt) {
 }
 
 // --- Genius strategic helpers ---
-// How close a player is to winning: completed sets, plus fractional progress.
+// How close a player is to winning: completed piles (each one counts, even
+// stacked same-color sets), plus fractional progress on open piles.
 function threatScore(pl) {
-  let score = fullColors(pl).length * 100;
+  let score = completePileCount(pl) * 100;
   ORDER.forEach((col) => {
     if (!isFull(pl, col)) {
       const have = propsIn(pl, col).length, need = SETS[col].size;
@@ -472,9 +563,9 @@ function topThreat(g, meIdx, others) {
     return tb - ta || bankTotal(g.players[b]) - bankTotal(g.players[a]);
   })[0];
 }
-// Value of a color set on the board (sum of property values).
+// Value of a color set on the board (sum of property values, all piles).
 function setValue(pl, col) {
-  return (pl.props[col] || []).reduce((s, x) => s + (x.value || 0), 0);
+  return propsIn(pl, col).reduce((s, x) => s + (x.value || 0), 0);
 }
 
 // One bot move per call. Returns true if it did something (caller loops with delay).
@@ -486,11 +577,32 @@ export function botStep(g) {
   if (g.plays <= 0) { endTurn(g); return true; }
   const others = g.players.map((_, x) => x).filter((x) => x !== i);
   const leader = topThreat(g, i, others);
-  const leaderClose = leader != null && fullColors(g.players[leader]).length >= 2; // one set from winning
+  const leaderClose = leader != null && completePileCount(g.players[leader]) >= 2; // one set from winning
 
   // ---- 1. Pass Go is almost free value: more cards = more options. Always play it. ----
   let c = p.hand.find((x) => x.action === "passgo");
   if (c) { removeHand(p, c.id); g.discard.push(c); draw(g, i, 2); g.plays--; log(g, `${p.name} plays Pass Go.`); announce(g, { kind: "passgo", actor: i, impact: "Draws 2 cards" }); return true; }
+
+  // ---- 1.5 Bank-floor safety: rounds 1-2, bank to a 5M floor before laying any
+  //          property — fixes the early Debt Collector wipeout exploit (a bot with
+  //          naked property on the table and no cash gets wiped by the first big
+  //          demand). All bots are Genius tier, so the floor is held all game, not
+  //          just early on; late-game a bare $0 bank just recovers one card at a
+  //          time rather than forcing a full pass. ----
+  const bank0 = bankTotal(p);
+  const earlyPhase = (g.roundNumber || 1) <= EARLY_GAME_ROUNDS;
+  if (bank0 < SAFE_BANK_FLOOR) {
+    const candidates = p.hand.filter(isCheapInsurance).sort((a, b) => {
+      const aMoney = a.kind === "money" ? 1 : 0, bMoney = b.kind === "money" ? 1 : 0;
+      return bMoney - aMoney || (b.value || 0) - (a.value || 0);
+    });
+    if (candidates[0]) {
+      c = candidates[0]; removeHand(p, c.id); p.bank.push(c); g.plays--;
+      log(g, `${p.name} banks $${c.value}M.`);
+      return true;
+    }
+    if (earlyPhase) { log(g, `${p.name} holds back — no cash to bank yet.`); endTurn(g); return true; }
+  }
 
   // ---- 2. Complete/advance our own sets: play the property that helps most. ----
   // Priority: a property that COMPLETES a set > one that gets closest > highest value.
@@ -529,7 +641,7 @@ export function botStep(g) {
     others.forEach((o) => fullColors(g.players[o]).forEach((col) => {
       const v = setValue(g.players[o], col);
       const isLeader = o === leader ? 1 : 0;
-      const score = v + isLeader * 8 + (fullColors(g.players[o]).length >= 2 ? 15 : 0);
+      const score = v + isLeader * 8 + (completePileCount(g.players[o]) >= 2 ? 15 : 0);
       if (!best || score > best.score) best = { o, col, v, score };
     }));
     // Fire if: rival close to winning, OR the target set is worth grabbing (value >= 6).
@@ -551,8 +663,9 @@ export function botStep(g) {
     others.forEach((o) => {
       const op = g.players[o];
       ORDER.forEach((col) => {
-        if (isFull(op, col)) return; // can't steal from a complete set (needs deal breaker)
-        propsIn(op, col).forEach((card) => {
+        // Only cards outside a complete pile are stealable (a complete pile needs
+        // Deal Breaker) — an overflow pile of the same color stays fair game.
+        stealableCards(op, col).forEach((card) => {
           if (card.kind !== "prop" && card.kind !== "wild") return;
           const targetCol = card.color || col;
           const completesMine = propsIn(p, targetCol).length + 1 >= SETS[targetCol].size && !isFull(p, targetCol);
@@ -576,8 +689,7 @@ export function botStep(g) {
       // give away our lowest-value property from an incomplete, non-started-elsewhere set
       let give = null;
       ORDER.forEach((col) => {
-        if (isFull(p, col)) return;
-        propsIn(p, col).forEach((card) => {
+        stealableCards(p, col).forEach((card) => {
           if (card.kind !== "prop") return;
           if (!give || card.value < give.card.value) give = { col, card };
         });
@@ -646,14 +758,12 @@ export function botStep(g) {
   // ---- 9. House/Hotel: boost rent on our biggest complete set. ----
   c = p.hand.find((x) => x.action === "house" || x.action === "hotel");
   if (c) {
-    const eligible = fullColors(p).filter((col) => {
-      if (col === "transit" || col === "utility") return false;
-      const hasHouse = bldsIn(p, col).some((b) => b.action === "house");
-      const hasHotel = bldsIn(p, col).some((b) => b.action === "hotel");
-      return c.action === "house" ? !hasHouse : hasHouse && !hasHotel;
-    }).sort((a, b) => setValue(p, b) - setValue(p, a));
+    const eligible = fullColors(p)
+      .filter((col) => col !== "transit" && col !== "utility" && eligiblePileForBuilding(p, col, c.action))
+      .sort((a, b) => setValue(p, b) - setValue(p, a));
     if (eligible[0]) {
-      removeHand(p, c.id); p.props[eligible[0]].push(c); g.plays--;
+      const pile = eligiblePileForBuilding(p, eligible[0], c.action);
+      removeHand(p, c.id); pile.buildings.push(c); g.plays--;
       log(g, `${p.name} adds a ${ACT[c.action].name} to ${SETS[eligible[0]].label}.`); return true;
     }
   }
@@ -689,6 +799,7 @@ export function createGame(seats, opts = {}) {
     hand: [], bank: [], props: {},
   }));
   const g = { players, deck: buildDeck(), discard: [], cur: 0, plays: 3, log: [], pend: null, inter: null, winner: null,
+    roundNumber: 1,
     botLevel: ["easy", "medium", "hard"].includes(opts.botLevel) ? opts.botLevel : "medium",
     adultMode: !!opts.adultMode };
   g.totalCards = g.deck.length;
