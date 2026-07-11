@@ -253,8 +253,33 @@ export function removeHand(p, id) {
   p.hand = p.hand.filter((x) => x.id !== id);
   return c;
 }
+// Merges fragmented incomplete piles of one color into as few piles as
+// possible (largest pile first), then prunes empties. A removal can leave a
+// color split across two incomplete piles that together would form a
+// complete set (e.g. paying away a card from a complete pile while an
+// overflow pile of the same color already exists) — this repairs that so
+// the game can never get permanently stuck with an uncompletable fragment.
+// Idempotent and cheap; safe to call after every placement and removal.
+function consolidateColor(p, color) {
+  const piles = p.props[color];
+  if (!piles || piles.length < 2) return;
+  const size = SETS[color].size;
+  const incomplete = piles.filter((pl) => pl.cards.length < size).sort((a, b) => b.cards.length - a.cards.length);
+  let i = 0, j = incomplete.length - 1;
+  while (i < j) {
+    const target = incomplete[i], donor = incomplete[j];
+    const room = size - target.cards.length;
+    if (room === 0) { i++; continue; }
+    target.cards.push(...donor.cards.splice(0, Math.min(room, donor.cards.length)));
+    if (donor.cards.length === 0) j--;
+  }
+  p.props[color] = piles.filter((pl) => pl.cards.length > 0 || pl.buildings.length > 0);
+  if (!p.props[color].length) delete p.props[color];
+}
 // Places a card into the most-progressed pile of its color that still has room;
 // starts a fresh pile if every existing pile of that color is already full.
+// This is the ONLY path that should ever add a card to p.props — every
+// placement, steal, trade, and payment routes through it.
 export function placeProp(p, card) {
   const col = card.color;
   if (!p.props[col]) p.props[col] = [];
@@ -263,10 +288,14 @@ export function placeProp(p, card) {
   let pile = piles.filter((pl) => pl.cards.length < size).sort((a, b) => b.cards.length - a.cards.length)[0];
   if (!pile) { pile = { cards: [], buildings: [] }; piles.push(pile); }
   pile.cards.push(card);
+  consolidateColor(p, col);
 }
 // Removes a specific card (by id) from wherever it lives in a color's piles.
-// Detaches buildings if that pile drops below complete, and prunes empty piles.
-function removeFromPiles(g, p, col, cardId) {
+// Detaches buildings if that pile drops below complete, prunes empty piles,
+// and re-merges any remaining fragments. This is the ONLY path that should
+// ever remove a card from p.props — used by payments, Sly/Forced Deal, and
+// wild re-assignment (server.js's moveWild) alike.
+export function removeFromPiles(g, p, col, cardId) {
   const piles = p.props[col] || [];
   const size = SETS[col].size;
   for (const pl of piles) {
@@ -276,6 +305,7 @@ function removeFromPiles(g, p, col, cardId) {
     detachBuildingsIfBroken(g, pl, size);
     p.props[col] = piles.filter((x) => x.cards.length > 0 || x.buildings.length > 0);
     if (!p.props[col].length) delete p.props[col];
+    consolidateColor(p, col);
     return card;
   }
   return null;
@@ -416,6 +446,12 @@ export function step(g) {
       const tp = g.players[t], sp = g.players[ef.src];
       const pile = bestCompletePile(tp, ef.color);
       if (pile) {
+        // Deal Breaker moves the whole complete pile intact (cards + any
+        // buildings) rather than routing card-by-card through placeProp —
+        // splitting it up would risk losing which cards a house/hotel was
+        // attached to. It never creates a fragment: the pile stays complete,
+        // and consolidateColor only ever merges INCOMPLETE piles, so any
+        // pre-existing incomplete pile of the same color is left untouched.
         tp.props[ef.color] = (tp.props[ef.color] || []).filter((pl) => pl !== pile);
         if (!tp.props[ef.color].length) delete tp.props[ef.color];
         if (!sp.props[ef.color]) sp.props[ef.color] = [];

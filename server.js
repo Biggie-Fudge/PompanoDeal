@@ -7,8 +7,8 @@ import { fileURLToPath } from "url";
 import { dirname, join } from "path";
 import {
   createGame, viewFor, step, endTurn, advance, botStep, checkWin,
-  removeHand, placeProp, draw, log, announce, banner, transfer, endOfTurnAlerts, rentFor, propsIn, isFull, fullColors,
-  stealableCards, eligiblePileForBuilding, detachBuildingsIfBroken,
+  removeHand, placeProp, removeFromPiles, draw, log, announce, banner, transfer, endOfTurnAlerts, rentFor, propsIn, isFull, fullColors,
+  stealableCards, eligiblePileForBuilding,
   payAssets, transferAssets, bankTotal, SETS, ORDER, ACT,
 } from "./engine.js";
 import { initTelemetry, record as tRecord, buildReport, isEnabled as tEnabled } from "./telemetry.js";
@@ -453,17 +453,10 @@ io.on("connection", (socket) => {
     if (!card) return;
     const valid = card.colors === "all" ? ORDER : card.colors;
     if (!valid.includes(toColor)) return;
-    const piles = p.props[fromColor] || [];
-    const size = SETS[fromColor].size;
-    for (const pl of piles) {
-      const idx = pl.cards.findIndex((c) => c.id === cardId);
-      if (idx === -1) continue;
-      pl.cards.splice(idx, 1);
-      detachBuildingsIfBroken(g, pl, size);
-      break;
-    }
-    p.props[fromColor] = piles.filter((pl) => pl.cards.length > 0 || pl.buildings.length > 0);
-    if (!p.props[fromColor].length) delete p.props[fromColor];
+    // Routed through the same removeFromPiles/placeProp pair every other
+    // property transfer uses, so building-detach and pile-consolidation stay
+    // in one place instead of being re-implemented per call site.
+    removeFromPiles(g, p, fromColor, cardId);
     card.color = toColor; placeProp(p, card);
     log(g, `${p.name} moves a wild to ${SETS[toColor].label}.`);
     if (card.colors === "all") announce(g, { kind: "rainbowwild", actor: me, impact: `Rainbow Wild moved to ${SETS[toColor].label}. Targetable by Sly Deal, Forced Deal, or Deal Breaker on that set.` });
