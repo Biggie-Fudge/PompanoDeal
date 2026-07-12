@@ -495,7 +495,17 @@ io.on("connection", (socket) => {
     const dp = g.players[g.inter.decider];
     if (play) {
       const j = dp.hand.find((c) => c.action === "justsayno");
-      if (j) { dp.hand = dp.hand.filter((c) => c.id !== j.id); g.discard.push(j); g.pend.jsn.cancels++; log(g, `🚫 ${dp.name} plays Just Say No!`); announce(g, { kind: "justsayno", actor: g.inter.decider, impact: "Blocked!", big: true }); }
+      if (j) {
+        dp.hand = dp.hand.filter((c) => c.id !== j.id); g.discard.push(j); g.pend.jsn.cancels++;
+        log(g, `🚫 ${dp.name} plays Just Say No!`);
+        // JSN countering a JSN gets the special full-screen moment.
+        if (g.pend.jsn.cancels >= 2) {
+          const phrase = Math.random() < 0.5 ? "NOT TODAY" : "BOOM SHAKALAKA";
+          announce(g, { kind: "jsncounter", actor: g.inter.decider, impact: phrase, big: true });
+        } else {
+          announce(g, { kind: "justsayno", actor: g.inter.decider, impact: "Blocked!", big: true });
+        }
+      }
     } else {
       g.pend.jsn.done = true;
     }

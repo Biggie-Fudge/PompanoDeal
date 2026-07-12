@@ -10,7 +10,7 @@ export const SETS = {
   yellow:    { label: "Yellow",     size: 3, rent: [2, 4, 6],    hex: "#ffd02e", cost: 3, names: ["Lola's", "Martoni's", "Rainbow Palace"] },
   green:     { label: "Green",      size: 3, rent: [2, 4, 7],    hex: "#3fbf5a", cost: 4, names: ["Haulover Beach", "Deerfield Beach", "Pompano Beach"] },
   darkblue:  { label: "Dark Blue",  size: 2, rent: [3, 8],       hex: "#3a63d8", cost: 4, names: ["Cheetah's", "Peppermint Hippo"] },
-  transit:   { label: "Railroad",   size: 4, rent: [1, 2, 3, 4], hex: "#5d7490", cost: 2, names: ["Brightline", "Tri-Rail", "Sun Rail", "Uber Brown"] },
+  transit:   { label: "Railroad",   size: 4, rent: [1, 2, 3, 4], hex: "#111111", cost: 2, names: ["Brightline", "Tri-Rail", "Sun Rail", "Uber Brown"] },
   utility:   { label: "Utility",    size: 2, rent: [1, 2],       hex: "#9cab3c", cost: 2, names: ["SeaTow", "TowBoatUS"] },
 };
 export const ORDER = ["brown", "lightblue", "pink", "orange", "red", "yellow", "green", "darkblue", "transit", "utility"];
@@ -209,6 +209,10 @@ export function announce(g, { kind, actor, target, impact, big }) {
     impact: impact || "",
     big: !!big,
   };
+  // Keep the last few announces so nothing is lost when several fire
+  // within one step() pass (e.g. a counter-JSN immediately followed by
+  // the resolved action). The client replays any it hasn't shown yet.
+  g.announceQueue = (g.announceQueue || []).concat(g.announce).slice(-4);
 }
 
 // A generic on-screen banner for custom notifications (not tied to an action card).
@@ -405,7 +409,14 @@ export function step(g) {
           g.discard.push(j);
           ef.jsn.cancels++;
           log(g, `🚫 ${dp.name} plays Just Say No!`);
-          announce(g, { kind: "justsayno", actor: dIdx, impact: "Blocked!", big: true });
+          // A JSN countering a JSN (cancels >= 2) gets its own louder
+          // full-screen moment, like Deal Breaker but cheekier.
+          if (ef.jsn.cancels >= 2) {
+            const phrase = Math.random() < 0.5 ? "NOT TODAY" : "BOOM SHAKALAKA";
+            announce(g, { kind: "jsncounter", actor: dIdx, impact: phrase, big: true });
+          } else {
+            announce(g, { kind: "justsayno", actor: dIdx, impact: "Blocked!", big: true });
+          }
         } else ef.jsn.done = true;
         continue;
       }
@@ -858,6 +869,7 @@ export function viewFor(g, playerIdx) {
     discardCount: g.discard.length,
     log: g.log.slice(0, 14),
     announce: g.announce || null,
+    announceQueue: g.announceQueue || null,
     recap: g.recap || null,
     transfer: g.transfer || null,
     adultMode: !!g.adultMode,
