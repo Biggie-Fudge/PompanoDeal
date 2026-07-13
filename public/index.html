@@ -979,8 +979,8 @@ function renderGame(){
         ${ORDER.filter(c=>(my.props[c]||[]).length>0).flatMap(c=>
           (my.props[c]||[]).map((pl,pileIdx)=>`
           <div>
-            <div class="chip" style="background:${SETS[c].hex};display:inline-block;margin-bottom:6px">${SETS[c].label} ${pl.cards.length}/${SETS[c].size}${pl.cards.length>=SETS[c].size?" ★":""}${(my.props[c]||[]).length>1?` #${pileIdx+1}`:""}</div>
-            <div class="row" style="gap:6px">${pl.cards.map(card=>cardHTML(card,{small:true,asColor:card.kind==="wild"?c:null,click:myTurn&&card.kind==="wild"})).join("")}</div>
+            <div class="chip" style="background:${SETS[c].hex};display:inline-block;margin-bottom:6px">${SETS[c].label} ${pl.cards.length}/${SETS[c].size}${pl.cards.length>=SETS[c].size?" ★":""}${(pl.buildings||[]).map(b=>b.action==="house"?" 🏠":" 🏨").join("")}${(my.props[c]||[]).length>1?` #${pileIdx+1}`:""}</div>
+            <div class="row" style="gap:6px">${pl.cards.map(card=>cardHTML(card,{small:true,asColor:card.kind==="wild"?c:null,click:myTurn&&card.kind==="wild"})).join("")}${(pl.buildings||[]).map(b=>cardHTML(b,{small:true})).join("")}</div>
           </div>`)
         ).join("") || '<span class="muted small">No properties yet.</span>'}
       </div>
@@ -1113,8 +1113,10 @@ function payOverlay(it){
   const assets=[];
   (my.bank||[]).forEach(c=>assets.push({card:c,loc:"bank"}));
   ORDER.forEach(col=>propsIn(my,col).forEach(c=>{ if(!(c.kind==="wild"&&c.colors==="all")) assets.push({card:c,loc:col}); }));
-  assets.forEach(a=>{ a.risk=payRisk(a.card,a.loc,creditor); });
-  assets.sort((a,b)=>(a.risk?a.risk.sortIndex:(a.loc==="bank"?0:1))-(b.risk?b.risk.sortIndex:(b.loc==="bank"?0:1)));
+  // Houses/hotels are payable ($3M/$4M) — they leave the pile and become cash for the creditor.
+  ORDER.forEach(col=>(my.props[col]||[]).forEach(pl=>(pl.buildings||[]).forEach(b=>assets.push({card:b,loc:col,bldg:true}))));
+  assets.forEach(a=>{ a.risk=a.bldg?null:payRisk(a.card,a.loc,creditor); });
+  assets.sort((a,b)=>(a.risk?a.risk.sortIndex:(a.loc==="bank"||a.bldg?0:1))-(b.risk?b.risk.sortIndex:(b.loc==="bank"||b.bldg?0:1)));
   if(!pickerState||pickerState.kind!=="pay") pickerState={kind:"pay",sel:[]};
   const sel=pickerState.sel;
   const total=assets.filter(a=>sel.includes(a.card.id)).reduce((s,a)=>s+a.card.value,0);
