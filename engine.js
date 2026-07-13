@@ -180,11 +180,14 @@ export function payAssets(p) {
   const a = [];
   p.bank.forEach((c) => a.push({ card: c, loc: "bank" }));
   ORDER.forEach((col) =>
-    (p.props[col] || []).forEach((pl) =>
+    (p.props[col] || []).forEach((pl) => {
       pl.cards.forEach((c) => {
         if (!(c.kind === "wild" && c.colors === "all")) a.push({ card: c, loc: col });
-      })
-    )
+      });
+      // Houses and hotels are payable assets ($3M / $4M). They leave the
+      // pile and land in the creditor's bank as cash, per official rules.
+      pl.buildings.forEach((b) => a.push({ card: b, loc: col, bldg: true }));
+    })
   );
   return a;
 }
@@ -316,8 +319,15 @@ export function removeFromPiles(g, p, col, cardId) {
 }
 export function transferAssets(g, fromIdx, toIdx, picks) {
   const from = g.players[fromIdx], to = g.players[toIdx];
-  picks.forEach(({ card, loc }) => {
+  picks.forEach(({ card, loc, bldg }) => {
     if (loc === "bank") from.bank = from.bank.filter((c) => c.id !== card.id);
+    else if (bldg) {
+      // Detach the paid house/hotel from whichever pile holds it.
+      for (const pl of (from.props[loc] || [])) {
+        const i = pl.buildings.findIndex((b) => b.id === card.id);
+        if (i !== -1) { pl.buildings.splice(i, 1); break; }
+      }
+    }
     else removeFromPiles(g, from, loc, card.id);
     if (card.kind === "prop" || card.kind === "wild") {
       if (card.kind === "wild" && !card.color) card.color = card.colors[0];
@@ -579,8 +589,10 @@ function botPay(p, amt) {
   const assets = payAssets(p);
   const bank = assets.filter((a) => a.loc === "bank").sort((a, b) => a.card.value - b.card.value);
   const props = assets.filter((a) => a.loc !== "bank").sort((a, b) => {
-    const af = stealableCards(p, a.loc).some((c) => c.id === a.card.id) ? 0 : 1; // give up overflow before a complete pile
-    const bf = stealableCards(p, b.loc).some((c) => c.id === b.card.id) ? 0 : 1;
+    // Prefer surrendering: buildings and overflow cards (0) before cards
+    // that are part of a complete pile (1). A paid house keeps the set intact.
+    const af = a.bldg || stealableCards(p, a.loc).some((c) => c.id === a.card.id) ? 0 : 1;
+    const bf = b.bldg || stealableCards(p, b.loc).some((c) => c.id === b.card.id) ? 0 : 1;
     return af - bf || a.card.value - b.card.value;
   });
   const picks = [];
