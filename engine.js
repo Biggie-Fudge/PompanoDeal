@@ -762,12 +762,21 @@ export function botStep(g) {
       step(g); return true;
     }
     if (best && forceCard && best.score >= 100) { // only force-deal to COMPLETE a set
-      // give away our lowest-value property from an incomplete, non-started-elsewhere set
+      // Pick our least useful property as payment. Rules:
+      //  - NEVER a card of the color we're collecting (paying with the same
+      //    color nullifies the whole trade — take a brown, give a brown)
+      //  - NEVER a card that completes a set for the victim
+      //  - prefer orphan colors we've invested least in, then lowest value
+      const victim = g.players[best.o];
       let give = null;
       ORDER.forEach((col) => {
         stealableCards(p, col).forEach((card) => {
           if (card.kind !== "prop") return;
-          if (!give || card.value < give.card.value) give = { col, card };
+          const giveCol = card.color || col;
+          if (giveCol === best.targetCol) return;
+          if (completionRisk(victim, giveCol)) return;
+          const giveScore = propsIn(p, giveCol).length * 10 + card.value;
+          if (!give || giveScore < give.giveScore) give = { col, card, giveScore };
         });
       });
       if (give) {
