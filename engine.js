@@ -360,6 +360,23 @@ export function checkWin(g) {
     if (completePileCount(p) >= 3) {
       g.winner = i;
       g.inter = { kind: "gameover" };
+      // Capture the winning sequence for the client's slow-motion
+      // instant replay: the plays of the winning turn plus the three
+      // completed sets (colors + card names).
+      g.finaleSeq = (g.finaleSeq || 0) + 1;
+      g.finale = {
+        seq: g.finaleSeq,
+        winner: p.name,
+        lines: (g.turnActions || []).filter((l) => l && !/^🚨|^🏆/.test(l)).slice(-4),
+        sets: fullColors(p).slice(0, 3).map((c) => {
+          const pile = (p.props[c] || []).find((pl) => pl.cards.length >= SETS[c].size);
+          return {
+            label: SETS[c].label,
+            hex: SETS[c].hex,
+            cards: pile ? pile.cards.map((cd) => cd.kind === "wild" ? (cd.colors === "all" ? "🌈 Rainbow Wild" : "Wild") : cd.name) : [],
+          };
+        }),
+      };
       log(g, `🏆 ${p.name} wins with 3 complete sets!`);
     }
   });
@@ -882,6 +899,7 @@ export function viewFor(g, playerIdx) {
     log: g.log.slice(0, 14),
     announce: g.announce || null,
     announceQueue: g.announceQueue || null,
+    finale: g.finale || null,
     recap: g.recap || null,
     transfer: g.transfer || null,
     adultMode: !!g.adultMode,
