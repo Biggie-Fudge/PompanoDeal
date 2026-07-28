@@ -389,9 +389,16 @@ export function step(g) {
       else if (payer.isBot) {
         const picks = botPay(payer, ef.amount);
         const paid = picks.reduce((s, a) => s + a.card.value, 0);
+        // Break the payment down so it's clear what actually landed in the bank
+        // versus what came across as property (which goes to your table, not bank).
+        const cashPaid = picks.filter((a) => a.card.kind === "money" || a.card.kind === "action").reduce((s, a) => s + a.card.value, 0);
+        const propPicks = picks.filter((a) => a.card.kind === "prop" || a.card.kind === "wild");
         transferAssets(g, t, ef.src, picks);
-        log(g, `💸 ${payer.name} pays ${g.players[ef.src].name} $${paid}M.`);
-        announce(g, { kind: "result", actor: ef.src, target: t, impact: `💸 ${payer.name} paid ${g.players[ef.src].name} $${paid}M` });
+        let detail = "";
+        if (cashPaid > 0 && propPicks.length) detail = ` ($${cashPaid}M cash + ${propPicks.length} propert${propPicks.length === 1 ? "y" : "ies"})`;
+        else if (propPicks.length && !cashPaid) detail = ` (in property, not cash)`;
+        log(g, `💸 ${payer.name} pays ${g.players[ef.src].name} $${paid}M${detail}.`);
+        announce(g, { kind: "result", actor: ef.src, target: t, impact: `💸 ${payer.name} paid ${g.players[ef.src].name} $${paid}M${detail}` });
         transfer(g, { fromIdx: t, toIdx: ef.src, dir: "money", label: `$${paid}M` });
       } else {
         g.inter = { kind: "pay", payerIdx: t, amount: ef.amount };
