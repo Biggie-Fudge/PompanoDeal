@@ -358,10 +358,10 @@ io.on("connection", (socket) => {
     if (!card) return;
 
     if (card.kind === "money") { removeHand(p, cardId); p.bank.push(card); g.plays--; g.lastBank = { seat: me, cardId, plays: g.plays }; log(g, `${p.name} banks $${card.value}M.`); return; }
-    if (card.kind === "prop") { removeHand(p, cardId); placeProp(p, card); g.plays--; g.lastBank = null; log(g, `${p.name} plays ${card.name}.`); return; }
+    if (card.kind === "prop") { removeHand(p, cardId); placeProp(p, card, g, me); g.plays--; g.lastBank = null; log(g, `${p.name} plays ${card.name}.`); return; }
     if (card.kind === "wild") {
       const col = (card.colors === "all" ? ORDER : card.colors).includes(as) ? as : (card.colors === "all" ? "pink" : card.colors[0]);
-      removeHand(p, cardId); card.color = col; placeProp(p, card); g.plays--; g.lastBank = null; log(g, `${p.name} plays a wild as ${SETS[col].label}.`); announce(g, { kind: "wild", actor: me, impact: `Wild → ${SETS[col].label}` }); return;
+      removeHand(p, cardId); card.color = col; placeProp(p, card, g, me); g.plays--; g.lastBank = null; log(g, `${p.name} plays a wild as ${SETS[col].label}.`); announce(g, { kind: "wild", actor: me, impact: `Wild → ${SETS[col].label}` }); return;
     }
     // Rent or action card banked as money (any non-property card with a value).
     if (as === "bank") {
@@ -457,7 +457,7 @@ io.on("connection", (socket) => {
     }
     p.props[fromColor] = arr.filter((x) => x.id !== cardId);
     if (!p.props[fromColor].length) delete p.props[fromColor];
-    card.color = toColor; placeProp(p, card);
+    card.color = toColor; placeProp(p, card, g, me);
     log(g, `${p.name} moves a wild to ${SETS[toColor].label}.`);
   }));
 
@@ -494,7 +494,7 @@ io.on("connection", (socket) => {
     const dp = g.players[g.inter.decider];
     if (play) {
       const j = dp.hand.find((c) => c.action === "justsayno");
-      if (j) { dp.hand = dp.hand.filter((c) => c.id !== j.id); g.discard.push(j); g.pend.jsn.cancels++; log(g, `🚫 ${dp.name} plays Just Say No!`); announce(g, { kind: "justsayno", actor: g.inter.decider, impact: "Blocked!", big: true }); }
+      if (j) { dp.hand = dp.hand.filter((c) => c.id !== j.id); g.discard.push(j); g.pend.jsn.cancels++; log(g, `🚫 ${dp.name} plays Just Say No!`); announce(g, { kind: "justsayno", actor: g.inter.decider, impact: g.pend.jsn.cancels >= 2 ? "COUNTERED!" : "Blocked!", big: true, chain: g.pend.jsn.cancels }); }
     } else {
       g.pend.jsn.done = true;
     }

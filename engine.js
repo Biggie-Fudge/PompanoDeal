@@ -147,7 +147,7 @@ export function log(g, msg) {
 
 // Structured announcement for the on-screen action banner.
 // kind: the action key (e.g. "dealbreaker"), or "rent"/"debt"/"birthday".
-export function announce(g, { kind, actor, target, impact, big }) {
+export function announce(g, { kind, actor, target, impact, big, chain }) {
   g.announceSeq = (g.announceSeq || 0) + 1;
   g.announce = {
     seq: g.announceSeq,
@@ -156,6 +156,7 @@ export function announce(g, { kind, actor, target, impact, big }) {
     target: target != null ? g.players[target]?.name : null,
     impact: impact || "",
     big: !!big,
+    chain: chain || 0,
   };
 }
 
@@ -201,10 +202,17 @@ export function removeHand(p, id) {
   p.hand = p.hand.filter((x) => x.id !== id);
   return c;
 }
-export function placeProp(p, card) {
+export function placeProp(p, card, g, playerIdx) {
   const col = card.color;
   if (!p.props[col]) p.props[col] = [];
   p.props[col].push(card);
+  // Record the most recent property landing so the winning-move replay can
+  // re-enact the exact card that slammed onto the table.
+  if (g) g.lastPlacement = { card: cloneCardForReplay(card), col, playerIdx: (playerIdx != null ? playerIdx : null) };
+}
+function cloneCardForReplay(card) {
+  // shallow copy so later mutations (e.g. wild color changes) don't rewrite history
+  return { id: card.id, kind: card.kind, name: card.name, color: card.color, colors: card.colors, value: card.value, action: card.action };
 }
 export function transferAssets(g, fromIdx, toIdx, picks) {
   const from = g.players[fromIdx], to = g.players[toIdx];
@@ -247,15 +255,27 @@ export function checkWin(g) {
       g.winner = i;
       g.inter = { kind: "gameover" };
       log(g, `🏆 ${p.name} wins with 3 complete sets!`);
-      // Capture the "winning move" for the ESPN-style instant replay: the last
-      // meaningful action this turn, plus the winner's three completed sets.
+      // Capture the "winning move" for the ESPN-style instant replay: the exact
+      // card that just landed (so the client can re-enact the slam), the set it
+      // completed, and the winner's three completed sets for the trophy shot.
       const acts = (g.turnActions || []).filter(Boolean).filter((l) => !/wins with|🏆/.test(l));
       const finalPlay = acts.length ? acts[acts.length - 1] : `${p.name} completes the third set!`;
+      const lp = (g.lastPlacement && g.lastPlacement.playerIdx === i) ? g.lastPlacement : null;
+      const winCol = lp ? lp.col : fullColors(p)[fullColors(p).length - 1];
+      // The full set the winning card completed, as displayable cards for the slam.
+      const winningSetCards = (p.props[winCol] || [])
+        .filter((x) => x.kind === "prop" || x.kind === "wild" || x.kind === "action")
+        .map((x) => cloneCardForReplay(x));
       g.winReplay = {
         seq: (g.winReplaySeq = (g.winReplaySeq || 0) + 1),
         winner: p.name,
         winnerIdx: i,
         finalPlay,
+        winCard: lp ? lp.card : null,          // the card that slammed down (null if via steal)
+        winColor: winCol,                       // color/label of the completing set
+        winColorLabel: SETS[winCol] ? SETS[winCol].label : "",
+        winColorHex: SETS[winCol] ? SETS[winCol].hex : "#888",
+        winningSetCards,                        // full completing set, for the re-enactment
         sets: fullColors(p).map((col) => ({ label: SETS[col].label, hex: SETS[col].hex })),
         setCount: fullColors(p).length,
       };
@@ -304,7 +324,7 @@ export function step(g) {
           g.discard.push(j);
           ef.jsn.cancels++;
           log(g, `🚫 ${dp.name} plays Just Say No!`);
-          announce(g, { kind: "justsayno", actor: dIdx, impact: "Blocked!", big: true });
+          announce(g, { kind: "justsayno", actor: dIdx, impact: ef.jsn.cancels >= 2 ? "COUNTERED!" : "Blocked!", big: true, chain: ef.jsn.cancels });
         } else ef.jsn.done = true;
         continue;
       }
@@ -546,7 +566,7 @@ export function botStep(g) {
     const completesA = needA === 1 ? 1 : 0, completesB = needB === 1 ? 1 : 0;
     return completesB - completesA || needA - needB || b.value - a.value;
   });
-  if (propsHand[0]) { c = propsHand[0]; removeHand(p, c.id); placeProp(p, c); g.plays--; log(g, `${p.name} plays ${c.name}.`); checkWin(g); return true; }
+  if (propsHand[0]) { c = propsHand[0]; removeHand(p, c.id); placeProp(p, c, g, i); g.plays--; log(g, `${p.name} plays ${c.name}.`); checkWin(g); return true; }
 
   // ---- 3. Wilds: place to complete or best-advance a set. ----
   c = p.hand.find((x) => x.kind === "wild");
@@ -560,7 +580,7 @@ export function botStep(g) {
       return compB - compA || needA - needB || haveB - haveA;
     })[0] || (c.colors === "all" ? "pink" : c.colors[0]);
     c.color = col;
-    removeHand(p, c.id); placeProp(p, c); g.plays--;
+    removeHand(p, c.id); placeProp(p, c, g, i); g.plays--;
     log(g, `${p.name} plays a wild as ${SETS[col].label}.`);
     announce(g, { kind: "wild", actor: i, impact: `Wild → ${SETS[col].label}` });
     checkWin(g); return true;
