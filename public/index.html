@@ -75,40 +75,6 @@
   .fab-end.wait{background:#2a6a70}
   @keyframes jsnpulse{0%,100%{transform:scale(1);box-shadow:0 4px 0 rgba(7,20,22,.5),0 0 0 0 rgba(255,93,82,.6)}50%{transform:scale(1.04);box-shadow:0 4px 0 rgba(7,20,22,.5),0 0 0 12px rgba(255,93,82,0)}}
   .jsn-pulse{animation:jsnpulse 1.1s ease-in-out infinite}
-  /* set-progress stars in player status rows */
-  .set-stars{display:inline-flex;gap:1px;margin-left:6px;vertical-align:middle;font-size:14px;line-height:1}
-  .set-star.earned{color:var(--gold);text-shadow:0 0 6px rgba(255,216,77,.6)}
-  .set-star.empty{color:rgba(255,255,255,.22)}
-  .set-stars.game-point .set-star.earned{animation:starpulse 1.1s ease-in-out infinite}
-  @keyframes starpulse{0%,100%{transform:scale(1);text-shadow:0 0 6px rgba(255,216,77,.6)}50%{transform:scale(1.25);text-shadow:0 0 12px rgba(255,93,82,.9)}}
-  /* rainbow wild indicator chip in player status rows */
-  .rainbow-ind{display:inline-flex;gap:4px;margin-left:6px;vertical-align:middle}
-  .rainbow-dot{width:11px;height:11px;border-radius:50%;background:conic-gradient(#e53935,#fb8c00,#fdd835,#43a047,#1e88e5,#8e24aa,#e53935);box-shadow:0 0 0 2px rgba(255,255,255,.85);animation:rainbowpulse 2.4s ease-in-out infinite}
-  @keyframes rainbowpulse{0%,100%{transform:scale(1);opacity:1}50%{transform:scale(1.2);opacity:.72}}
-  /* JSN counters JSN phrase */
-  .jsncounter-phrase{font-family:var(--disp);font-size:clamp(40px,10vw,78px);color:#fff;letter-spacing:1px;transform:rotate(-4deg);text-shadow:0 0 24px rgba(255,93,82,.9),0 4px 0 #8e1410,0 8px 22px rgba(0,0,0,.6)}
-  /* ===== ESPN-style instant replay of the winning move ===== */
-  .finale-overlay{position:fixed;inset:0;z-index:80;background:rgba(3,12,14,.94);display:flex;align-items:center;justify-content:center;animation:finFade .5s ease both;overflow:hidden;transition:background 1.2s ease}
-  .finale-overlay.gold{background:rgba(26,20,3,.95)}
-  .finale-bar{position:absolute;left:0;right:0;height:11vh;background:#000;z-index:2}
-  .finale-bar.top{top:0;transform-origin:top;animation:barIn .7s cubic-bezier(.2,1,.3,1) both}
-  .finale-bar.bottom{bottom:0;transform-origin:bottom;animation:barIn .7s cubic-bezier(.2,1,.3,1) both}
-  @keyframes barIn{from{transform:scaleY(0)}to{transform:scaleY(1)}}
-  @keyframes finFade{from{opacity:0}to{opacity:1}}
-  .finale-badge{position:absolute;top:calc(11vh + 12px);left:14px;z-index:3;font-weight:800;font-size:13px;letter-spacing:2px;color:#fff;background:rgba(0,0,0,.55);border:2px solid var(--coral);border-radius:8px;padding:6px 12px}
-  .finale-badge .rec{display:inline-block;width:10px;height:10px;border-radius:50%;background:#ff2b1f;margin-right:7px;animation:recBlink 1s steps(2,start) infinite;vertical-align:baseline}
-  @keyframes recBlink{to{visibility:hidden}}
-  .finale-skip{position:absolute;top:calc(11vh + 10px);right:14px;z-index:3;padding:7px 14px;font-size:13px;min-height:auto}
-  .finale-stage{text-align:center;max-width:560px;padding:0 18px;animation:slowPan 12s ease-in-out both}
-  @keyframes slowPan{from{transform:scale(1)}to{transform:scale(1.06)}}
-  .finale-title{font-size:clamp(26px,6vw,44px);color:var(--gold);letter-spacing:2px;text-shadow:0 4px 0 rgba(0,0,0,.5),0 0 26px rgba(255,216,77,.35);animation:slamIn .7s cubic-bezier(.2,1.2,.3,1) both}
-  .finale-line{font-weight:700;font-size:clamp(16px,3.6vw,22px);color:#e8f0ef;margin-top:14px;animation:slowRise 1.5s cubic-bezier(.16,.8,.3,1) both;text-shadow:0 2px 0 rgba(0,0,0,.45)}
-  @keyframes slowRise{0%{opacity:0;transform:translateY(46px) scale(1.28);filter:blur(4px)}55%{filter:blur(0)}100%{opacity:1;transform:translateY(0) scale(1)}}
-  .finale-sets{display:flex;flex-direction:column;gap:8px;margin-top:20px;align-items:center}
-  .finale-set{animation:slowRise 1.3s cubic-bezier(.16,.8,.3,1) both}
-  .finale-set .finale-cards{margin-top:4px;font-weight:600}
-  .finale-set.last{animation:slowRise 1.5s cubic-bezier(.16,.8,.3,1) both,shake .5s ease 1.45s}
-  .finale-win{font-size:clamp(34px,8vw,62px);color:#fff;margin-top:22px;letter-spacing:1px;text-shadow:0 0 30px rgba(255,216,77,.95),0 5px 0 var(--goldd),0 9px 24px rgba(0,0,0,.6);animation:slamIn .6s cubic-bezier(.2,1.3,.3,1) both}
   @keyframes threatIn{0%{transform:scale(.85) translateY(10px);opacity:0}100%{transform:scale(1) translateY(0);opacity:1}}
   .threat-card{animation:threatIn .35s cubic-bezier(.2,1.2,.3,1) both}
   @keyframes threatEye{0%,100%{transform:translateX(0)}25%{transform:translateX(-3px) rotate(-3deg)}75%{transform:translateX(3px) rotate(3deg)}}
@@ -171,16 +137,6 @@
     /* Smooth momentum scroll inside scrollable regions */
     .hand,.modal,.chat-msgs{-webkit-overflow-scrolling:touch}
   }
-  /* Dual-wild fix: never dim a color chip to show "inactive" (dimmed yellow over
-     red composites to brown, a real card color). Both halves stay full hue;
-     active/inactive is shown with a checkmark / gray slash overlay instead. */
-  .dw-half{position:relative;isolation:isolate}
-  .dw-active::after{content:'';position:absolute;top:2px;right:3px;width:8px;height:5px;border-left:2px solid #fff;border-bottom:2px solid #fff;transform:rotate(-45deg)}
-  .dw-inactive::after{content:'';position:absolute;left:0;right:0;top:50%;height:2px;background:rgba(255,255,255,.9);transform:rotate(-8deg);box-shadow:0 0 0 1px rgba(0,0,0,.35)}
-  /* Persistent rainbow-wild marker: shown on any rainbow (any-color) wild card
-     wherever it's rendered — table, hand, or a steal/target picker. */
-  .rainbow-marker{position:absolute;top:4px;right:4px;width:12px;height:12px;border-radius:50%;background:conic-gradient(#e53935,#fb8c00,#fdd835,#43a047,#1e88e5,#8e24aa,#e53935);box-shadow:0 0 0 2px rgba(255,255,255,.9);animation:rainbowPulse 2.4s ease-in-out infinite;pointer-events:none}
-  @keyframes rainbowPulse{0%,100%{transform:scale(1);opacity:1}50%{transform:scale(1.2);opacity:.75}}
 </style>
 </head>
 <body>
@@ -196,57 +152,20 @@ const SETS = {
   yellow:{label:"Yellow",size:3,rent:[2,4,6],hex:"#ffd02e"},
   green:{label:"Green",size:3,rent:[2,4,7],hex:"#3fbf5a"},
   darkblue:{label:"Dark Blue",size:2,rent:[3,8],hex:"#3a63d8"},
-  transit:{label:"Railroad",size:4,rent:[1,2,3,4],hex:"#111111"},
+  transit:{label:"Railroad",size:4,rent:[1,2,3,4],hex:"#5d7490"},
   utility:{label:"Utility",size:2,rent:[1,2],hex:"#9cab3c"},
 };
 const ORDER=["brown","lightblue","pink","orange","red","yellow","green","darkblue","transit","utility"];
 const ACT={dealbreaker:{name:"Deal Breaker",v:5},justsayno:{name:"Just Say No",v:4},slydeal:{name:"Sly Deal",v:3},forceddeal:{name:"Forced Deal",v:3},debtcollector:{name:"Debt Collector",v:3},birthday:{name:"It's My Birthday",v:2},passgo:{name:"Pass Go",v:1},house:{name:"House",v:3},hotel:{name:"Hotel",v:4},doublerent:{name:"Double The Rent",v:1}};
 const EMOJI={dealbreaker:"💥",justsayno:"🚫",slydeal:"🕶️",forceddeal:"🔁",debtcollector:"💰",birthday:"🎂",passgo:"🎲",house:"🏠",hotel:"🏨",doublerent:"✖️2"};
 
-// p.props[color] is an array of piles: {cards:[...], buildings:[...]}. A pile
-// never holds more than SETS[color].size cards — a 4th same-color card starts
-// a new pile, which can itself grow into a 2nd complete set of that color.
-const propsIn=(p,c)=>(p.props[c]||[]).flatMap(pl=>pl.cards);
-const bldsIn=(p,c)=>(p.props[c]||[]).flatMap(pl=>pl.buildings);
-const isFull=(p,c)=>(p.props[c]||[]).some(pl=>pl.cards.length>=SETS[c].size);
+const propsIn=(p,c)=>(p.props[c]||[]).filter(x=>x.kind==="prop"||x.kind==="wild");
+const bldsIn=(p,c)=>(p.props[c]||[]).filter(x=>x.kind==="action");
+const isFull=(p,c)=>propsIn(p,c).length>=SETS[c].size;
 const fullColors=p=>ORDER.filter(c=>isFull(p,c));
 const bankTotal=p=>(p.bank||[]).reduce((s,c)=>s+c.value,0);
-function completePileCount(p){let n=0;ORDER.forEach(c=>(p.props[c]||[]).forEach(pl=>{if(pl.cards.length>=SETS[c].size)n++;}));return n;}
-// 3 star slots: earned = complete sets. Pulses at 2/3 as a game-point warning.
-function starHTML(p){
-  const n=Math.min(completePileCount(p),3);
-  const gp=n===2;
-  return `<span class="set-stars${gp?' game-point':''}" title="${n} of 3 sets complete">${[0,1,2].map(i=>i<n?'<span class="set-star earned">★</span>':'<span class="set-star empty">☆</span>').join('')}</span>`;
-}
-// One pulsing rainbow dot per rainbow (any-color) wild on that player's table,
-// so everyone can see at a glance whose sets hold a stealable rainbow wild.
-function rainbowChips(p){
-  let n=0;ORDER.forEach(c=>(p.props[c]||[]).forEach(pl=>pl.cards.forEach(cd=>{if(cd.kind==="wild"&&cd.colors==="all")n++;})));
-  if(!n) return "";
-  return `<span class="rainbow-ind" title="Rainbow wild in play">${Array.from({length:n},()=>'<span class="rainbow-dot"></span>').join('')}</span>`;
-}
-// Cards not part of a complete pile — valid Sly Deal / Forced Deal targets even
-// while another pile of the same color is complete.
-function stealableCards(p,c){return (p.props[c]||[]).filter(pl=>pl.cards.length<SETS[c].size).flatMap(pl=>pl.cards);}
-function eligiblePileForBuilding(p,c,kind){
-  const piles=(p.props[c]||[]).filter(pl=>pl.cards.length>=SETS[c].size);
-  return piles.find(pl=>{const hasHouse=pl.buildings.some(b=>b.action==="house"),hasHotel=pl.buildings.some(b=>b.action==="hotel");return kind==="house"?!hasHouse:hasHouse&&!hasHotel;})||null;
-}
-function rentFor(p,c){
-  const size=SETS[c].size; let total=0;
-  (p.props[c]||[]).forEach(pl=>{const n=Math.min(pl.cards.length,size);if(!n)return;let r=SETS[c].rent[n-1];pl.buildings.forEach(b=>r+=b.action==="house"?3:4);total+=r;});
-  return total;
-}
+function rentFor(p,c){const n=Math.min(propsIn(p,c).length,SETS[c].size);if(!n)return 0;let r=SETS[c].rent[n-1];bldsIn(p,c).forEach(b=>r+=b.action==="house"?3:4);return r;}
 function cardLabel(c){if(!c)return"card";if(c.kind==="money")return"$"+c.value+"M";if(c.kind==="prop")return c.name;if(c.kind==="wild")return c.colors==="all"?"Multi Wild":"Wild";if(c.kind==="rent")return c.colors==="all"?"Wild Rent":"Rent";return ACT[c.action].name;}
-// Would giving this color to `thief` complete/win a set for them? Used to warn
-// the payer in the payment picker before they surrender a property.
-function wouldCompleteSet(thief,color){
-  const size=SETS[color].size;
-  const openPiles=(thief.props[color]||[]).filter(pl=>pl.cards.length<size);
-  const best=openPiles.reduce((m,pl)=>Math.max(m,pl.cards.length),0);
-  if(best!==size-1)return{completes:false};
-  return{completes:true,winsGame:completePileCount(thief)>=2};
-}
 
 /* ============ beach-tycoon mascot (original SVG) ============ */
 function mascotSVG(size, mood){
@@ -387,30 +306,8 @@ function showAnnounce(a){
     d.onclick=()=>d.remove();
     return;
   }
-  // JSN counters a JSN — full-screen takeover like Deal Breaker, with a
-  // random taunt phrase ("NOT TODAY" / "BOOM SHAKALAKA") carried in a.impact.
-  if(a.kind==="jsncounter"){
-    const d=document.createElement("div");
-    d.className="overlay announce-overlay";
-    d.style.cssText="position:fixed;inset:0;z-index:70;display:flex;align-items:center;justify-content:center;padding:16px;animation:flashbg 1s ease forwards";
-    d.innerHTML=`
-      <div class="announce-big announce-shake" style="text-align:center;max-width:440px">
-        <div style="font-size:58px;filter:drop-shadow(3px 4px 0 rgba(0,0,0,.4));animation:mascotPop .5s cubic-bezier(.2,1.2,.3,1) both">🚫🚫</div>
-        <div class="jsncounter-phrase" style="margin-top:6px">${esc(a.impact||"NOT TODAY")}</div>
-        <div style="margin-top:12px;background:#10373e;border:3px solid var(--coral);border-radius:18px;padding:12px 20px;box-shadow:0 5px 0 rgba(0,0,0,.4);display:inline-block">
-          <div style="font-weight:700;font-size:16px;color:var(--gold)">${esc(a.actor||"")} counters the Just Say No!</div>
-        </div>
-      </div>`;
-    document.body.appendChild(d);
-    setTimeout(()=>{ d.style.animation="popOut .35s ease forwards"; const inner=d.querySelector('.announce-big'); inner&&(inner.style.animation="popOut .35s ease forwards"); setTimeout(()=>d.remove(),350); }, 4200);
-    d.onclick=()=>d.remove();
-    return;
-  }
   // Wild card played — light, quick announcement (no card visual needed).
-  // Rainbow (any-color) wilds get their own louder label since they're
-  // targetable by every steal action on whatever color they're wearing.
-  if(a.kind==="wild"||a.kind==="rainbowwild"){
-    const isRainbow=a.kind==="rainbowwild";
+  if(a.kind==="wild"){
     const d=document.createElement("div");
     d.className="overlay announce-overlay";
     d.style.cssText="position:fixed;inset:0;z-index:70;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(5,15,17,.45)";
@@ -419,7 +316,7 @@ function showAnnounce(a){
         <div style="font-size:54px;filter:drop-shadow(3px 4px 0 rgba(0,0,0,.4));animation:mascotPop .5s cubic-bezier(.2,1.2,.3,1) both">🌈</div>
         <div style="margin-top:8px;background:#10373e;border:3px solid #2a6a70;border-radius:18px;padding:12px 18px;box-shadow:0 5px 0 rgba(0,0,0,.4)">
           <div style="font-weight:700;font-size:16px;color:#fff">${esc(a.actor||"")}</div>
-          <div class="disp" style="font-size:19px;color:var(--gold);margin:2px 0">${isRainbow?"RAINBOW WILD":"WILD CARD"}</div>
+          <div class="disp" style="font-size:19px;color:var(--gold);margin:2px 0">WILD CARD</div>
           <div class="muted" style="font-weight:600">${esc(a.impact||"")}</div>
         </div>
       </div>`;
@@ -488,75 +385,12 @@ function showAnnounce(a){
   // auto-dismiss on tap too
   d.onclick=()=>{ d.remove(); };
 }
-/* ===== ESPN-style slow-motion instant replay of the winning move =====
-   Runs once when the winner is decided, on top of everything (z 80).
-   The normal win screen renders underneath and is revealed when the
-   replay finishes or is skipped. */
-let finaleShownSeq = 0;
-function playFinale(f){
-  const d=document.createElement("div");
-  d.className="finale-overlay";
-  d.innerHTML=`
-    <div class="finale-bar top"></div><div class="finale-bar bottom"></div>
-    <div class="finale-badge"><span class="rec"></span>INSTANT REPLAY</div>
-    <button class="tbtn slate finale-skip">Skip ⏭</button>
-    <div class="finale-stage">
-      <div class="finale-title disp">THE WINNING MOVE</div>
-      <div class="finale-lines"></div>
-      <div class="finale-sets"></div>
-    </div>`;
-  document.body.appendChild(d);
-  const stage=d.querySelector(".finale-stage");
-  const linesEl=d.querySelector(".finale-lines");
-  const setsEl=d.querySelector(".finale-sets");
-  const timers=[];
-  const at=(ms,fn)=>timers.push(setTimeout(()=>{ if(d.isConnected) fn(); },ms));
-  // Phase 1: play-by-play, one line at a time in slow motion
-  const lines=(f.lines&&f.lines.length?f.lines:[`${f.winner} seals the win!`]);
-  let t=1300;
-  lines.forEach(ln=>{ at(t,()=>{ const e=document.createElement("div"); e.className="finale-line"; e.textContent=ln; linesEl.appendChild(e); if(soundOn) SFX.play(); }); t+=1700; });
-  // Phase 2: the three winning sets rise one by one; the last gets the shake
-  t+=400;
-  (f.sets||[]).forEach((s,idx)=>{ const last=idx===(f.sets.length-1); at(t,()=>{ const e=document.createElement("div"); e.className="finale-set"+(last?" last":""); e.innerHTML=`<span class="chip" style="background:${s.hex};font-size:13px;padding:6px 14px">${esc(s.label)} ★</span><div class="finale-cards muted small">${(s.cards||[]).map(esc).join(" · ")}</div>`; setsEl.appendChild(e); if(soundOn)(last?SFX.big():SFX.coin()); }); t+=last?1600:1100; });
-  // Phase 3: gold flash, winner slam, confetti
-  t+=500;
-  at(t,()=>{
-    d.classList.add("gold");
-    const w=document.createElement("div"); w.className="finale-win disp"; w.textContent=`🏆 ${f.winner} WINS!`; stage.appendChild(w);
-    if(soundOn) SFX.win();
-    const conf=document.createElement("div"); conf.style.cssText="position:absolute;inset:0;overflow:hidden;pointer-events:none;z-index:1";
-    conf.innerHTML=Array.from({length:26},(_,i)=>{const cols=["#ff5d52","#ffd84d","#00A19B","#f566b4","#3fbf5a"];return `<div class="confetti-pc" style="left:${Math.random()*100}%;background:${cols[i%5]};animation-delay:${Math.random()*.4}s"></div>`;}).join("");
-    d.appendChild(conf);
-  });
-  t+=3000;
-  const finish=()=>{ timers.forEach(clearTimeout); if(!d.isConnected) return; d.style.transition="opacity .45s ease"; d.style.opacity="0"; setTimeout(()=>d.remove(),460); };
-  timers.push(setTimeout(finish,t));
-  d.querySelector(".finale-skip").onclick=finish;
-}
-function maybeFinale(v){
-  if(v && v.winner!=null && v.finale && v.finale.seq && v.finale.seq>finaleShownSeq){
-    finaleShownSeq=v.finale.seq;
-    playFinale(v.finale);
-    return true;
-  }
-  return false;
-}
 function maybeAnnounce(v){
-  if(!v) return;
-  // Prefer the queue (holds every announce, in order) so back-to-back
-  // announces within one server step aren't lost — e.g. a counter
-  // Just Say No immediately followed by the resolved action.
-  const list = (v.announceQueue && v.announceQueue.length ? v.announceQueue : (v.announce ? [v.announce] : []))
-    .filter(a => a && a.seq && a.seq > lastAnnounceSeq)
-    .sort((a,b) => a.seq - b.seq);
-  if(!list.length) return;
-  lastAnnounceSeq = list[list.length-1].seq;
-  let delay = 0;
-  list.forEach(a=>{
-    setTimeout(()=>{ sfxForAnnounce(a.kind); showAnnounce(a); }, delay);
-    // big moments (Deal Breaker / JSN / counter-JSN) hold the screen longer
-    delay += a.big ? 2600 : 1400;
-  });
+  if(v && v.announce && v.announce.seq && v.announce.seq>lastAnnounceSeq){
+    lastAnnounceSeq=v.announce.seq;
+    sfxForAnnounce(v.announce.kind);
+    showAnnounce(v.announce);
+  }
 }
 function maybeRecap(v){
   if(v && v.recap && v.recap.seq && v.recap.seq>lastRecapSeq){
@@ -636,11 +470,10 @@ const SFX={
   coin:()=>{beep(880,0.05,"sine",0.1);beep(1180,0.07,"sine",0.09,0.04);},
 };
 function sfxForAnnounce(kind){
-  if(kind==="dealbreaker"||kind==="justsayno"||kind==="jsncounter") return SFX.big();
+  if(kind==="dealbreaker"||kind==="justsayno") return SFX.big();
   if(kind==="slydeal"||kind==="forceddeal") return SFX.steal();
   if(kind==="rent"||kind==="debtcollector"||kind==="birthday") return SFX.rent();
   if(kind==="banner") return SFX.big();
-  if(kind==="rainbowwild") return SFX.coin();
   if(kind==="wild") return SFX.coin();
   if(kind==="result") return SFX.steal();
   return SFX.play();
@@ -676,7 +509,7 @@ socket.on("connect", () => {
 });
 socket.on("lobby", (l)=>{ lobby=l; myCode=l.code; if(screen!=="game") screen="lobby"; render(); });
 socket.on("started", ()=>{ lastAnnounceSeq=0; lastRecapSeq=0; lastTransferSeq=0; screen="game"; render(); });
-socket.on("state", (v)=>{ const prevWinner=G&&G.winner; G=v; screen="game"; maybeAnnounce(v); maybeTransfer(v); maybeRecap(v); if(v.winner!=null && prevWinner==null){ const replay=maybeFinale(v); if(!replay) SFX.win(); } render(); });
+socket.on("state", (v)=>{ const prevWinner=G&&G.winner; G=v; screen="game"; maybeAnnounce(v); maybeTransfer(v); maybeRecap(v); if(v.winner!=null && prevWinner==null) SFX.win(); render(); });
 socket.on("kicked", ()=>{ toast("You were removed from the room."); reset(); });
 socket.on("disconnect", ()=>{ toast("Disconnected. Reconnecting…"); });
 
@@ -924,7 +757,7 @@ function cardHTML(c,opts={}){
   } else if(c.kind==="wild"){
     const cols=c.colors==="all"?null:c.colors;
     inner=`<div style="display:flex;flex-direction:column;height:100%">
-      ${cols?`<div style="display:flex;border-radius:11px 11px 0 0;overflow:hidden;border-bottom:3px solid var(--outline);isolation:isolate">${cols.map(cc=>`<div class="dw-half ${asColor?(asColor===cc?'dw-active':'dw-inactive'):''}" style="flex:1;color:#fff;text-align:center;font-weight:700;padding:4px 0;background:${SETS[cc].hex};font-size:${small?7:8}px;text-shadow:0 1px 0 rgba(0,0,0,.35)">${SETS[cc].label}</div>`).join("")}</div>`
+      ${cols?`<div style="display:flex;border-radius:11px 11px 0 0;overflow:hidden;border-bottom:3px solid var(--outline)">${cols.map(cc=>`<div style="flex:1;color:#fff;text-align:center;font-weight:700;padding:4px 0;background:${SETS[cc].hex};font-size:${small?7:8}px;opacity:${asColor&&asColor!==cc?.35:1};text-shadow:0 1px 0 rgba(0,0,0,.35)">${SETS[cc].label}</div>`).join("")}</div>`
         :`<div style="color:#fff;text-align:center;font-weight:700;padding:4px 0;border-radius:11px 11px 0 0;border-bottom:3px solid var(--outline);background:linear-gradient(90deg,#f04438,#ff8c2e,#ffd02e,#3fbf5a,#3a63d8,#f566b4);font-size:${small?7:8}px;text-shadow:0 1px 0 rgba(0,0,0,.35)">ANY COLOR</div>`}
       <div style="flex:1;display:flex;align-items:center;justify-content:center;font-family:var(--disp);font-size:${small?13:16}px;color:#9aa6a0">WILD</div>
       ${coin(c.value,small)}</div>`;
@@ -937,37 +770,18 @@ function cardHTML(c,opts={}){
   } else {
     inner=`<div style="display:flex;flex-direction:column;height:100%">
       <div style="color:#fff;text-align:center;font-family:var(--disp);padding:2px 0;background:var(--coral);border-radius:11px 11px 0 0;font-size:${small?9:11}px;border-bottom:3px solid var(--outline);text-shadow:0 1px 0 rgba(0,0,0,.3)">ACTION!</div>
-      <div style="text-align:center;font-size:${small?18:26}px;line-height:1.4">${c.action==="passgo"?passGoIconSVG(small?18:26):EMOJI[c.action]}</div>
+      <div style="text-align:center;font-size:${small?18:26}px;line-height:1.4">${EMOJI[c.action]}</div>
       <div style="flex:1;display:flex;align-items:flex-start;justify-content:center;text-align:center;font-weight:700;padding:0 4px;line-height:1.05;font-size:${small?8.5:10.5}px;color:#37424d">${ACT[c.action].name}</div>
       ${coin(c.value,small)}</div>`;
   }
   const shadow=sel?`0 0 0 4px var(--teal),3px 4px 0 rgba(10,20,24,.5)`:`3px 4px 0 rgba(10,20,24,.5)`;
-  const isRainbow=c.kind==="wild"&&c.colors==="all";
-  const marker=isRainbow?`<div class="rainbow-marker"></div>`:"";
-  return `<div class="card" data-id="${c.id}" style="width:${w}px;height:${h}px;box-shadow:${shadow};${isRainbow?'position:relative;':''}${opts.click?'cursor:pointer':''}">${inner}${marker}</div>`;
+  return `<div class="card" data-id="${c.id}" style="width:${w}px;height:${h}px;box-shadow:${shadow};${opts.click?'cursor:pointer':''}">${inner}</div>`;
 }
-// Pass Go's icon: a Super 73-style e-bike, using currentColor so it inherits
-// whatever color the card face uses (drop-in replacement for the dice emoji).
-function passGoIconSVG(size){
-  const h=Math.round(size*40/64);
-  return `<svg width="${size}" height="${h}" viewBox="0 0 64 40" xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:middle;color:#9aa6a0">
-    <circle cx="14" cy="29" r="8.5"/><circle cx="14" cy="29" r="3" stroke-width="2"/>
-    <circle cx="50" cy="29" r="8.5"/><circle cx="50" cy="29" r="3" stroke-width="2"/>
-    <path d="M10 13 L34 13" stroke-width="4"/>
-    <path d="M14 29 L18 15"/><path d="M30 14 L34 24 L46 24"/>
-    <rect x="21" y="17" width="10" height="5" rx="1" stroke-width="2.5"/>
-    <path d="M50 29 L44 10"/><path d="M40 9 L48 9"/>
-    <path d="M28 26 L31 29" stroke-width="2.5"/>
-  </svg>`;
-}
-// One chip per pile — a hoarded color with 2 complete piles shows 2 star chips.
 function setChips(p){
-  return ORDER.filter(c=>(p.props[c]||[]).length>0).flatMap(c=>
-    (p.props[c]||[]).map(pl=>{
-      const full=pl.cards.length>=SETS[c].size;
-      return `<span class="chip" style="background:${SETS[c].hex};${full?'outline:2.5px solid var(--gold)':''}">${SETS[c].label} ${pl.cards.length}/${SETS[c].size}${full?" ★":""}${pl.buildings.map(b=>b.action==="house"?" 🏠":" 🏨").join("")}</span>`;
-    })
-  ).join(" ");
+  return ORDER.filter(c=>(p.props[c]||[]).length>0).map(c=>{
+    const n=propsIn(p,c).length,full=isFull(p,c),blds=bldsIn(p,c);
+    return `<span class="chip" style="background:${SETS[c].hex};${full?'outline:2.5px solid var(--gold)':''}">${SETS[c].label} ${n}/${SETS[c].size}${full?" ★":""}${blds.map(b=>b.action==="house"?" 🏠":" 🏨").join("")}</span>`;
+  }).join(" ");
 }
 
 let _lastTickerLine = null;
@@ -1034,8 +848,8 @@ function renderGame(){
     <div class="opp-grid" style="display:grid;gap:8px;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));margin-bottom:10px">
       ${others.map(({p,i})=>`
         <div data-seat="${i}" style="background:var(--panel);border:2.5px solid var(--pborder);border-radius:18px;box-shadow:0 4px 0 rgba(0,0,0,.3);padding:12px;${i===G.cur?'outline:2.5px solid var(--gold)':''}">
-          <div class="row" style="justify-content:space-between"><span style="font-weight:700">${p.isBot?"🤖":"🧑"} ${p.name}${(!p.isBot&&!p.connected)?' <span class="muted small">(away)</span>':''}</span><span class="gold small" style="font-weight:700">$${bankTotal(p)}M${starHTML(p)}${rainbowChips(p)}</span></div>
-          <div class="muted small" style="margin:3px 0 6px">${p.handCount} in hand · ${completePileCount(p)}/3 sets</div>
+          <div class="row" style="justify-content:space-between"><span style="font-weight:700">${p.isBot?"🤖":"🧑"} ${p.name}${(!p.isBot&&!p.connected)?' <span class="muted small">(away)</span>':''}</span><span class="gold small" style="font-weight:700">$${bankTotal(p)}M</span></div>
+          <div class="muted small" style="margin:3px 0 6px">${p.handCount} in hand · ${fullColors(p).length}/3 sets</div>
           <div class="row" style="gap:5px">${setChips(p)||'<span class="muted small">no sets yet</span>'}</div>
         </div>`).join("")}
     </div>
@@ -1044,20 +858,33 @@ function renderGame(){
 
     <div class="panel" data-seat="${meIdx}" style="border:3px solid rgba(0,161,155,.55)">
       <div class="row" style="justify-content:space-between;margin-bottom:8px;flex-wrap:wrap;gap:8px">
-        <span style="font-weight:700">🧑 ${my.name} <span class="gold small">bank $${bankTotal(my)}M</span>${starHTML(my)}${rainbowChips(my)}${G.cur===meIdx?`<span class="row" style="display:inline-flex;gap:4px;margin-left:8px;vertical-align:middle">${[0,1,2].map(n=>`<span style="width:14px;height:14px;border-radius:50%;background:${n<G.plays?'radial-gradient(circle at 35% 30%,#ffe98f,var(--gold))':'#1c474d'};border:2px solid ${n<G.plays?'var(--goldd)':'#143337'}"></span>`).join("")}</span><span class="muted small" style="margin-left:5px">${G.plays} ${G.plays===1?'play':'plays'} left</span>`:''}</span>
+        <span style="font-weight:700">🧑 ${my.name} <span class="gold small">bank $${bankTotal(my)}M</span>${G.cur===meIdx?`<span class="row" style="display:inline-flex;gap:4px;margin-left:8px;vertical-align:middle">${[0,1,2].map(n=>`<span style="width:14px;height:14px;border-radius:50%;background:${n<G.plays?'radial-gradient(circle at 35% 30%,#ffe98f,var(--gold))':'#1c474d'};border:2px solid ${n<G.plays?'var(--goldd)':'#143337'}"></span>`).join("")}</span><span class="muted small" style="margin-left:5px">${G.plays} ${G.plays===1?'play':'plays'} left</span>`:''}</span>
         <div class="row" style="gap:6px">
           ${G.canUndoBank?`<button class="tbtn slate" style="border:2px solid var(--gold)" onclick="window._undoBank()" title="Take that card back">↩️ Undo bank</button>`:''}
           ${G.cur===meIdx?`<button class="tbtn ${G.plays===0?'coral':'slate'}" ${myTurn?'':'disabled'} onclick="window._end()">End turn${my.handCount>7?` (discard ${my.handCount-7})`:''}</button>`:''}
         </div>
       </div>
       <div class="row" style="gap:12px;margin-bottom:10px;align-items:flex-start">
-        ${ORDER.filter(c=>(my.props[c]||[]).length>0).flatMap(c=>
-          (my.props[c]||[]).map((pl,pileIdx)=>`
-          <div>
-            <div class="chip" style="background:${SETS[c].hex};display:inline-block;margin-bottom:6px">${SETS[c].label} ${pl.cards.length}/${SETS[c].size}${pl.cards.length>=SETS[c].size?" ★":""}${(pl.buildings||[]).map(b=>b.action==="house"?" 🏠":" 🏨").join("")}${(my.props[c]||[]).length>1?` #${pileIdx+1}`:""}</div>
-            <div class="row" style="gap:6px">${pl.cards.map(card=>cardHTML(card,{small:true,asColor:card.kind==="wild"?c:null,click:myTurn&&card.kind==="wild"})).join("")}${(pl.buildings||[]).map(b=>cardHTML(b,{small:true})).join("")}</div>
-          </div>`)
-        ).join("") || '<span class="muted small">No properties yet.</span>'}
+        ${ORDER.filter(c=>(my.props[c]||[]).length>0).map(c=>{
+          const all=my.props[c]||[];
+          const setSize=SETS[c].size;
+          const propCards=all.filter(x=>x.kind==="prop"||x.kind==="wild");
+          const bldCards=all.filter(x=>x.kind==="action");
+          // The complete set = first setSize property cards; extras form an overflow pile.
+          const setProps=propCards.slice(0,setSize);
+          const extraProps=propCards.slice(setSize);
+          const full=propCards.length>=setSize;
+          // Order: set properties, then its buildings (attached), then any overflow.
+          const ordered=[...setProps, ...bldCards, ...extraProps];
+          return `
+          <div style="border:${full?'2px solid var(--gold)':'2px solid transparent'};border-radius:12px;padding:${full?'4px':'0'}">
+            <div class="chip" style="background:${SETS[c].hex};display:inline-block;margin-bottom:6px">${SETS[c].label} ${propsIn(my,c).length}/${setSize}${full?" ★":""}${bldCards.map(b=>b.action==="house"?" 🏠":" 🏨").join("")}</div>
+            <div class="row" style="gap:6px">${ordered.map((card,idx)=>{
+              const isOverflow = idx >= setSize + bldCards.length;
+              return `<span style="${isOverflow?'opacity:.85;margin-left:8px':''}">${cardHTML(card,{small:true,asColor:card.kind==="wild"?c:null,click:myTurn&&card.kind==="wild"})}</span>`;
+            }).join("")}</div>
+          </div>`;
+        }).join("") || '<span class="muted small">No properties yet.</span>'}
       </div>
       ${(my.bank&&my.bank.length)?`<div class="row" style="gap:6px;margin-bottom:10px;align-items:center"><span class="gold small" style="font-weight:700">BANK</span>${my.bank.map(c=>`<span style="padding:2px 9px;border-radius:99px;font-weight:700;font-size:11px;background:radial-gradient(circle at 35% 30%,#ffe98f,var(--gold));color:#7a4d00;border:2px solid var(--goldd)">$${c.value}M</span>`).join("")}</div>`:''}
       <div class="row" style="justify-content:space-between;margin-bottom:4px">
@@ -1095,7 +922,7 @@ function renderGame(){
   // wire wild reassignment on table — and mark them as interactive
   if(myTurn){
     Object.keys(my.props).forEach(col=>{
-      propsIn(my,col).forEach(card=>{
+      (my.props[col]||[]).forEach(card=>{
         if(card.kind==="wild"){
           const node=[...el.querySelectorAll('.card')].find(n=>n.dataset.id==card.id && n.closest('.hand')===null);
           if(node){ node.style.cursor="pointer"; node.style.outline="2px dashed rgba(255,216,77,.7)"; node.title="Tap to move this wild to another color"; node.onclick=()=>chooseWildMove(card,col); }
@@ -1136,7 +963,6 @@ function renderInter(){
       <div class="muted small" style="text-transform:uppercase;letter-spacing:2px;margin:6px 0 4px;color:var(--coral)">${esc(th.kind)} incoming</div>
       <div class="disp" style="font-size:22px;line-height:1.2;margin-bottom:4px;color:#fff">${esc(th.attacker)} ${esc(th.verb)}<br><span style="color:var(--gold)">${esc(th.what)}</span></div>
       <p class="muted small" style="margin:8px 0 16px">${esc(summary)}</p>
-      ${th.risk?`<p class="small" style="margin:-10px 0 16px;font-weight:700;color:${th.risk.level==='danger'?'var(--coral)':'var(--gold)'}">${th.risk.level==='danger'?'⚠️':'⚠'} ${esc(th.risk.message)}</p>`:''}
       <div id="jsnMain">
         <button class="tbtn coral jsn-pulse" style="width:100%;font-family:var(--disp);font-size:19px;margin-bottom:8px" onclick="window._jsn(true)">🚫 JUST SAY NO!</button>
         <button class="tbtn slate" style="width:100%" onclick="window._jsnLet()">Let it happen…</button>
@@ -1171,27 +997,11 @@ function summarize(pend){
     default:return `${a} played an action against you.`;
   }
 }
-// Would surrendering this property card complete/win a set for the creditor?
-// Flags it in the payment picker so the player doesn't hand over a game-winner
-// by accident. Cash (bank / loc "bank") is always risk-free.
-function payRisk(card, loc, creditor){
-  if(loc==="bank") return null;
-  const color=card.color||loc, risk=wouldCompleteSet(creditor,color);
-  if(!risk.completes) return null;
-  return risk.winsGame
-    ? {level:"danger",sortIndex:3,message:`This wins them the game! Completes their ${SETS[color].label} set.`}
-    : {level:"caution",sortIndex:2,message:`Completes their ${SETS[color].label} set. Consider paying cash or a different property.`};
-}
 function payOverlay(it){
   const my=G.players[G.you];
-  const creditor=G.players[G.pend.src];
   const assets=[];
   (my.bank||[]).forEach(c=>assets.push({card:c,loc:"bank"}));
-  ORDER.forEach(col=>propsIn(my,col).forEach(c=>{ if(!(c.kind==="wild"&&c.colors==="all")) assets.push({card:c,loc:col}); }));
-  // Houses/hotels are payable ($3M/$4M) — they leave the pile and become cash for the creditor.
-  ORDER.forEach(col=>(my.props[col]||[]).forEach(pl=>(pl.buildings||[]).forEach(b=>assets.push({card:b,loc:col,bldg:true}))));
-  assets.forEach(a=>{ a.risk=a.bldg?null:payRisk(a.card,a.loc,creditor); });
-  assets.sort((a,b)=>(a.risk?a.risk.sortIndex:(a.loc==="bank"||a.bldg?0:1))-(b.risk?b.risk.sortIndex:(b.loc==="bank"||b.bldg?0:1)));
+  ORDER.forEach(col=>(my.props[col]||[]).forEach(c=>{ if(!(c.kind==="wild"&&c.colors==="all")) assets.push({card:c,loc:col}); }));
   if(!pickerState||pickerState.kind!=="pay") pickerState={kind:"pay",sel:[]};
   const sel=pickerState.sel;
   const total=assets.filter(a=>sel.includes(a.card.id)).reduce((s,a)=>s+a.card.value,0);
@@ -1200,8 +1010,8 @@ function payOverlay(it){
     <div class="muted small" style="text-transform:uppercase;letter-spacing:2px">Payment due</div>
     <div class="disp" style="font-size:22px;margin:2px 0 4px">Pay ${G.players[G.pend.src].name} $${it.amount}M</div>
     <p class="muted small" style="margin-bottom:10px">No change is given. If you can't cover it, hand over everything.</p>
-    <div class="row" style="gap:10px;max-height:260px;overflow-y:auto;padding-top:4px;flex-wrap:wrap">
-      ${assets.map(a=>`<div style="max-width:${a.risk?90:66}px">${cardHTML(a.card,{small:true,selected:sel.includes(a.card.id),asColor:a.loc!=="bank"&&a.card.kind==="wild"?a.loc:null,click:true})}${a.risk?`<div class="muted small" style="color:${a.risk.level==='danger'?'var(--coral)':'var(--gold)'};font-weight:700;margin-top:3px;line-height:1.2">${a.risk.level==='danger'?'⚠️':'⚠'} ${esc(a.risk.message)}</div>`:''}</div>`).join("") || '<span class="muted">Nothing to pay with.</span>'}
+    <div class="row" style="gap:10px;max-height:260px;overflow-y:auto;padding-top:4px">
+      ${assets.map(a=>cardHTML(a.card,{small:true,selected:sel.includes(a.card.id),asColor:a.loc!=="bank"&&a.card.kind==="wild"?a.loc:null,click:true})).join("") || '<span class="muted">Nothing to pay with.</span>'}
     </div>
     <div class="row" style="margin-top:12px;gap:12px">
       <span style="font-weight:700;color:${total>=it.amount?'#8aef9f':'var(--gold)'}">Selected: $${total}M</span>
@@ -1241,10 +1051,10 @@ function openCard(c){
   if(a==="passgo") opts.push({label:"Play — draw 2",fn:()=>emitAction(c,{})});
   if(a==="birthday") opts.push({label:"Play — everyone pays $2M",fn:()=>emitAction(c,{})});
   if(a==="debtcollector") opts.push({label:"Play — pick who pays $5M",fn:()=>{pickerState={kind:"pickPlayer",card:c};renderPicker();}});
-  if(a==="slydeal"){ const any=others.some(o=>ORDER.some(col=>stealableCards(G.players[o],col).length>0)); opts.push({label:"Play — steal a property",disabled:!any,fn:()=>{pickerState={kind:"slyPick",card:c};renderPicker();}}); }
-  if(a==="forceddeal"){ const mine=ORDER.some(col=>stealableCards(my,col).length>0); const theirs=others.some(o=>ORDER.some(col=>stealableCards(G.players[o],col).length>0)); opts.push({label:"Play — swap a property",disabled:!(mine&&theirs),fn:()=>{pickerState={kind:"forcedMine",card:c};renderPicker();}}); }
+  if(a==="slydeal"){ const any=others.some(o=>ORDER.some(col=>!isFull(G.players[o],col)&&propsIn(G.players[o],col).length>0)); opts.push({label:"Play — steal a property",disabled:!any,fn:()=>{pickerState={kind:"slyPick",card:c};renderPicker();}}); }
+  if(a==="forceddeal"){ const mine=ORDER.some(col=>!isFull(my,col)&&propsIn(my,col).length>0); const theirs=others.some(o=>ORDER.some(col=>!isFull(G.players[o],col)&&propsIn(G.players[o],col).length>0)); opts.push({label:"Play — swap a property",disabled:!(mine&&theirs),fn:()=>{pickerState={kind:"forcedMine",card:c};renderPicker();}}); }
   if(a==="dealbreaker"){ const any=others.some(o=>fullColors(G.players[o]).length>0); opts.push({label:"Play — steal a full set",disabled:!any,fn:()=>{pickerState={kind:"breakPick",card:c};renderPicker();}}); }
-  if(a==="house"||a==="hotel"){ const elig=fullColors(my).filter(col=>col!=="transit"&&col!=="utility"&&eligiblePileForBuilding(my,col,a)); opts.push({label:"Play — add to a full set",disabled:!elig.length,fn:()=>{pickerState={kind:"buildPick",card:c,elig};renderPicker();}}); }
+  if(a==="house"||a==="hotel"){ const elig=fullColors(my).filter(col=>{ if(col==="transit"||col==="utility")return false; const hH=bldsIn(my,col).some(b=>b.action==="house"),hHo=bldsIn(my,col).some(b=>b.action==="hotel"); return a==="house"?!hH:hH&&!hHo;}); opts.push({label:"Play — add to a full set",disabled:!elig.length,fn:()=>{pickerState={kind:"buildPick",card:c,elig};renderPicker();}}); }
   if(a==="doublerent") opts.push({label:"ℹ️ Pairs with a Rent card",disabled:true,fn:()=>{}});
   if(a==="justsayno") opts.push({label:"ℹ️ Auto-plays when you're targeted",disabled:true,fn:()=>{}});
   opts.push({label:`Bank as $${c.value}M`,fn:()=>{socket.emit("playCard",{cardId:c.id,as:"bank"},ack);pickerState=null;render();}});
@@ -1299,16 +1109,16 @@ function renderPicker(){
     document.querySelectorAll(".overlay.picker .tbtn[data-c]").forEach(n=>n.onclick=()=>emitAction(ps.card,{target:+n.dataset.t,color:n.dataset.c}));
   }
   else if(ps.kind==="slyPick"){
-    showOverlay("picker",`<div class="disp" style="font-size:20px;margin-bottom:12px">Steal which property?</div>${others.map(o=>{const groups=ORDER.filter(c=>stealableCards(o.p,c).length>0);if(!groups.length)return"";return `<div style="margin-bottom:10px"><div class="gold small" style="font-weight:700;margin-bottom:4px">${o.p.name}</div><div class="row">${groups.flatMap(c=>stealableCards(o.p,c).map(card=>`<span data-t="${o.i}" data-c="${c}" data-id="${card.id}" style="cursor:pointer">${cardHTML(card,{small:true,asColor:card.kind==="wild"?card.color:null,click:true})}</span>`)).join("")}</div></div>`;}).join("")}${close}`);
+    showOverlay("picker",`<div class="disp" style="font-size:20px;margin-bottom:12px">Steal which property?</div>${others.map(o=>{const groups=ORDER.filter(c=>!isFull(o.p,c)&&propsIn(o.p,c).length>0);if(!groups.length)return"";return `<div style="margin-bottom:10px"><div class="gold small" style="font-weight:700;margin-bottom:4px">${o.p.name}</div><div class="row">${groups.flatMap(c=>propsIn(o.p,c).map(card=>`<span data-t="${o.i}" data-c="${c}" data-id="${card.id}" style="cursor:pointer">${cardHTML(card,{small:true,asColor:card.kind==="wild"?card.color:null,click:true})}</span>`)).join("")}</div></div>`;}).join("")}${close}`);
     document.querySelectorAll(".overlay.picker [data-id]").forEach(n=>n.onclick=()=>emitAction(ps.card,{target:+n.dataset.t,color:n.dataset.c,targetCardId:+n.dataset.id}));
   }
   else if(ps.kind==="forcedMine"){
-    const groups=ORDER.filter(c=>stealableCards(my,c).length>0);
-    showOverlay("picker",`<div class="disp" style="font-size:20px;margin-bottom:12px">Offer which of yours?</div><div class="row">${groups.flatMap(c=>stealableCards(my,c).map(card=>`<span data-c="${c}" data-id="${card.id}" style="cursor:pointer">${cardHTML(card,{small:true,asColor:card.kind==="wild"?card.color:null,click:true})}</span>`)).join("")}</div>${close}`);
+    const groups=ORDER.filter(c=>!isFull(my,c)&&propsIn(my,c).length>0);
+    showOverlay("picker",`<div class="disp" style="font-size:20px;margin-bottom:12px">Offer which of yours?</div><div class="row">${groups.flatMap(c=>propsIn(my,c).map(card=>`<span data-c="${c}" data-id="${card.id}" style="cursor:pointer">${cardHTML(card,{small:true,asColor:card.kind==="wild"?card.color:null,click:true})}</span>`)).join("")}</div>${close}`);
     document.querySelectorAll(".overlay.picker [data-id]").forEach(n=>n.onclick=()=>{ ps.myColor=n.dataset.c; ps.myId=+n.dataset.id; ps.kind="forcedTheirs"; renderPicker(); });
   }
   else if(ps.kind==="forcedTheirs"){
-    showOverlay("picker",`<div class="disp" style="font-size:20px;margin-bottom:12px">Take which of theirs?</div>${others.map(o=>{const groups=ORDER.filter(c=>stealableCards(o.p,c).length>0);if(!groups.length)return"";return `<div style="margin-bottom:10px"><div class="gold small" style="font-weight:700;margin-bottom:4px">${o.p.name}</div><div class="row">${groups.flatMap(c=>stealableCards(o.p,c).map(card=>`<span data-t="${o.i}" data-c="${c}" data-id="${card.id}" style="cursor:pointer">${cardHTML(card,{small:true,asColor:card.kind==="wild"?card.color:null,click:true})}</span>`)).join("")}</div></div>`;}).join("")}${close}`);
+    showOverlay("picker",`<div class="disp" style="font-size:20px;margin-bottom:12px">Take which of theirs?</div>${others.map(o=>{const groups=ORDER.filter(c=>!isFull(o.p,c)&&propsIn(o.p,c).length>0);if(!groups.length)return"";return `<div style="margin-bottom:10px"><div class="gold small" style="font-weight:700;margin-bottom:4px">${o.p.name}</div><div class="row">${groups.flatMap(c=>propsIn(o.p,c).map(card=>`<span data-t="${o.i}" data-c="${c}" data-id="${card.id}" style="cursor:pointer">${cardHTML(card,{small:true,asColor:card.kind==="wild"?card.color:null,click:true})}</span>`)).join("")}</div></div>`;}).join("")}${close}`);
     document.querySelectorAll(".overlay.picker [data-id]").forEach(n=>n.onclick=()=>emitAction(ps.card,{target:+n.dataset.t,theirColor:n.dataset.c,theirId:+n.dataset.id,myColor:ps.myColor,myId:ps.myId}));
   }
   else if(ps.kind==="buildPick"){
