@@ -247,6 +247,18 @@ export function checkWin(g) {
       g.winner = i;
       g.inter = { kind: "gameover" };
       log(g, `🏆 ${p.name} wins with 3 complete sets!`);
+      // Capture the "winning move" for the ESPN-style instant replay: the last
+      // meaningful action this turn, plus the winner's three completed sets.
+      const acts = (g.turnActions || []).filter(Boolean).filter((l) => !/wins with|🏆/.test(l));
+      const finalPlay = acts.length ? acts[acts.length - 1] : `${p.name} completes the third set!`;
+      g.winReplay = {
+        seq: (g.winReplaySeq = (g.winReplaySeq || 0) + 1),
+        winner: p.name,
+        winnerIdx: i,
+        finalPlay,
+        sets: fullColors(p).map((col) => ({ label: SETS[col].label, hex: SETS[col].hex })),
+        setCount: fullColors(p).length,
+      };
     }
   });
 }
@@ -734,6 +746,8 @@ export function createGame(seats, opts = {}) {
   g.turnActions = [];
   log(g, `🎲 ${players[firstPlayer].name} goes first!`);
   log(g, `— ${players[firstPlayer].name}'s turn —`);
+  // Prominent on-screen banner announcing who leads off, shown before the first play.
+  banner(g, { title: `${players[firstPlayer].name} goes first!`, subtitle: "Coin toss decided the lead-off", emoji: "🎲", big: true });
   return g;
 }
 
@@ -750,6 +764,7 @@ export function viewFor(g, playerIdx) {
     announce: g.announce || null,
     recap: g.recap || null,
     transfer: g.transfer || null,
+    winReplay: g.winReplay || null,
     adultMode: !!g.adultMode,
     winner: g.winner,
     inter: g.inter,
