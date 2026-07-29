@@ -28,7 +28,7 @@ export const ACT = {
   doublerent:    { name: "Double The Rent",  desc: "Play with a Rent card to double it.", v: 1 },
 };
 
-export const BOT_NAMES = ["Bot Biggie Fudge", "Bot Cheeto", "Bot Smitty", "Bot Nips", "Bot Lil' Dawg", "Bot Hambino", "Bot Slushy", "Bot Dulce", "Bot Ramirez", "Bot Nantucky"];
+export const BOT_NAMES = ["Bot Biggie Fudge", "Bot Cheeto", "Bot Smitty", "Bot Nips", "Bot Lil' Dawg", "Bot Hambino", "Bot Slushy", "Bot Dulce", "Bot Ramirez", "Bot Nantucky", "Bot Makawish"];
 
 // South Florida / 954 flavor quips, occasionally dropped into the log for vibe.
 export const QUIPS = [
@@ -232,8 +232,17 @@ export function transferAssets(g, fromIdx, toIdx, picks) {
 export function cardLabel(c) {
   if (!c) return "card";
   if (c.kind === "money") return `$${c.value}M`;
-  if (c.kind === "prop") return c.name;
-  if (c.kind === "wild") return c.colors === "all" ? "Multi-color Wild" : "Wild Property";
+  // Include the color so new players (who don't know the localized property names)
+  // can tell which set a card belongs to. e.g. "Cafe Max (Pink)".
+  if (c.kind === "prop") {
+    const col = c.color && SETS[c.color] ? SETS[c.color].label : null;
+    return col ? `${c.name} (${col})` : c.name;
+  }
+  if (c.kind === "wild") {
+    if (c.colors === "all") return "Multi-color Wild";
+    const col = c.color && SETS[c.color] ? SETS[c.color].label : null;
+    return col ? `Wild Property (${col})` : "Wild Property";
+  }
   if (c.kind === "rent") return c.colors === "all" ? "Wild Rent" : "Rent";
   return ACT[c.action].name;
 }
@@ -305,110 +314,133 @@ export function describeThreat(g, ef) {
 }
 
 /* ---------------- pending-effect engine (Just Say No chains) ---------------- */
+// Resolve the ENTIRE pending chain at once (used by single-player and any caller
+// that doesn't need pacing). Multiplayer uses stepOnce on a timer instead.
 export function step(g) {
   let guard = 0;
-  while (g.pend && !g.inter && g.winner == null && guard++ < 200) {
-    const ef = g.pend;
-    if (!ef.queue.length) { g.pend = null; break; }
-    const t = ef.queue[0];
-    if (!ef.jsn) ef.jsn = { cancels: 0, done: false };
+  while (stepOnce(g) === "more" && guard++ < 200) { /* keep going */ }
+}
 
-    if (!ef.jsn.done) {
-      const dIdx = ef.jsn.cancels % 2 === 0 ? t : ef.src;
-      const dp = g.players[dIdx];
-      const j = dp.hand.find((c) => c.kind === "action" && c.action === "justsayno");
-      if (!j) { ef.jsn.done = true; continue; }
-      if (dp.isBot) {
-        if (botWantsJSN(ef, g, dIdx)) {
-          dp.hand = dp.hand.filter((c) => c.id !== j.id);
-          g.discard.push(j);
-          ef.jsn.cancels++;
-          log(g, `🚫 ${dp.name} plays Just Say No!`);
-          announce(g, { kind: "justsayno", actor: dIdx, impact: ef.jsn.cancels >= 2 ? "COUNTERED!" : "Blocked!", big: true, chain: ef.jsn.cancels });
-        } else ef.jsn.done = true;
-        continue;
-      }
-      g.inter = { kind: "jsn", decider: dIdx, targetIdx: t, threat: describeThreat(g, ef), hasJSN: true };
-      break;
-    }
+// Process exactly ONE event of the pending chain (one JSN, one steal, one payment).
+// Returns:
+//   "more"  – did work, more of the chain remains (caller may pace the next call)
+//   "wait"  – blocked on a human decision (g.inter set) — do not loop
+//   "done"  – chain fully resolved / nothing to do
+// This lets the multiplayer server insert a visible pause between messages.
+export function stepOnce(g) {
+  if (!g.pend || g.inter || g.winner != null) return "done";
+  const ef = g.pend;
+  if (!ef.queue.length) { g.pend = null; return "done"; }
+  const t = ef.queue[0];
+  if (!ef.jsn) ef.jsn = { cancels: 0, done: false };
 
-    const canceled = ef.jsn.cancels % 2 === 1;
-    if (canceled) {
-      log(g, `Action against ${g.players[t].name} was cancelled.`);
-    } else if (ef.type === "sly") {
-      const tp = g.players[t], sp = g.players[ef.src];
-      const arr = tp.props[ef.fromColor] || [];
-      const card = arr.find((c) => c.id === ef.cardId);
-      if (card) {
-        tp.props[ef.fromColor] = arr.filter((c) => c.id !== card.id);
-        if (!tp.props[ef.fromColor].length) delete tp.props[ef.fromColor];
-        const col = card.kind === "prop" ? card.color : card.color || ef.fromColor;
-        if (!sp.props[col]) sp.props[col] = [];
-        sp.props[col].push(card);
-        log(g, `🕶️ ${sp.name} steals ${cardLabel(card)} from ${tp.name}.`);
-        announce(g, { kind: "result", actor: ef.src, target: t, impact: `🕶️ ${sp.name} stole ${cardLabel(card)} from ${tp.name}` });
-        transfer(g, { fromIdx: t, toIdx: ef.src, dir: "property", label: cardLabel(card) });
-      }
-    } else if (ef.type === "forced") {
-      const tp = g.players[t], sp = g.players[ef.src];
-      const theirArr = tp.props[ef.theirColor] || [];
-      const myArr = sp.props[ef.myColor] || [];
-      const theirCard = theirArr.find((c) => c.id === ef.theirId);
-      const myCard = myArr.find((c) => c.id === ef.myId);
-      if (theirCard && myCard) {
-        tp.props[ef.theirColor] = theirArr.filter((c) => c.id !== theirCard.id);
-        if (!tp.props[ef.theirColor].length) delete tp.props[ef.theirColor];
-        sp.props[ef.myColor] = myArr.filter((c) => c.id !== myCard.id);
-        if (!sp.props[ef.myColor].length) delete sp.props[ef.myColor];
-        const tc = theirCard.kind === "prop" ? theirCard.color : theirCard.color || ef.theirColor;
-        const mc = myCard.kind === "prop" ? myCard.color : myCard.color || ef.myColor;
-        if (!sp.props[tc]) sp.props[tc] = [];
-        sp.props[tc].push(theirCard);
-        if (!tp.props[mc]) tp.props[mc] = [];
-        tp.props[mc].push(myCard);
-        log(g, `🔁 ${sp.name} forces a trade with ${tp.name}.`);
-        announce(g, { kind: "result", actor: ef.src, target: t, impact: `🔁 ${sp.name} swapped their ${cardLabel(myCard)} for ${tp.name}'s ${cardLabel(theirCard)}` });
-        transfer(g, { fromIdx: t, toIdx: ef.src, dir: "property", label: cardLabel(theirCard) });
-      }
-    } else if (ef.type === "break") {
-      const tp = g.players[t], sp = g.players[ef.src];
-      const setCards = tp.props[ef.color] || [];
-      if (setCards.length) {
-        delete tp.props[ef.color];
-        if (!sp.props[ef.color]) sp.props[ef.color] = [];
-        sp.props[ef.color] = sp.props[ef.color].concat(setCards);
-        log(g, `💥 ${sp.name} breaks ${tp.name}'s ${SETS[ef.color].label} set!`);
-        announce(g, { kind: "result", actor: ef.src, target: t, impact: `💥 ${sp.name} stole ${tp.name}'s whole ${SETS[ef.color].label} set!`, big: true });
-        transfer(g, { fromIdx: t, toIdx: ef.src, dir: "property", label: `${SETS[ef.color].label} set` });
+  if (!ef.jsn.done) {
+    const dIdx = ef.jsn.cancels % 2 === 0 ? t : ef.src;
+    const dp = g.players[dIdx];
+    const j = dp.hand.find((c) => c.kind === "action" && c.action === "justsayno");
+    if (!j) {
+      ef.jsn.done = true; // no JSN available — fall through to resolve the action this same tick
+    } else if (dp.isBot) {
+      if (botWantsJSN(ef, g, dIdx)) {
+        dp.hand = dp.hand.filter((c) => c.id !== j.id);
+        g.discard.push(j);
+        ef.jsn.cancels++;
+        log(g, `🚫 ${dp.name} plays Just Say No!`);
+        announce(g, { kind: "justsayno", actor: dIdx, impact: ef.jsn.cancels >= 2 ? "COUNTERED!" : "Blocked!", big: true, chain: ef.jsn.cancels });
+        return "more"; // a JSN was played — that's a visible event, pace before the next
+      } else {
+        ef.jsn.done = true; // bot declined silently — fall through to resolve the action
       }
     } else {
-      const payer = g.players[t];
-      const assets = payAssets(payer);
-      const tot = assets.reduce((s, a) => s + a.card.value, 0);
-      if (tot === 0) { log(g, `${payer.name} has nothing to pay.`); }
-      else if (payer.isBot) {
-        const picks = botPay(payer, ef.amount);
-        const paid = picks.reduce((s, a) => s + a.card.value, 0);
-        // Break the payment down so it's clear what actually landed in the bank
-        // versus what came across as property (which goes to your table, not bank).
-        const cashPaid = picks.filter((a) => a.card.kind === "money" || a.card.kind === "action").reduce((s, a) => s + a.card.value, 0);
-        const propPicks = picks.filter((a) => a.card.kind === "prop" || a.card.kind === "wild");
-        transferAssets(g, t, ef.src, picks);
-        let detail = "";
-        if (cashPaid > 0 && propPicks.length) detail = ` ($${cashPaid}M cash + ${propPicks.length} propert${propPicks.length === 1 ? "y" : "ies"})`;
-        else if (propPicks.length && !cashPaid) detail = ` (in property, not cash)`;
-        log(g, `💸 ${payer.name} pays ${g.players[ef.src].name} $${paid}M${detail}.`);
-        announce(g, { kind: "result", actor: ef.src, target: t, impact: `💸 ${payer.name} paid ${g.players[ef.src].name} $${paid}M${detail}` });
-        transfer(g, { fromIdx: t, toIdx: ef.src, dir: "money", label: `$${paid}M` });
-      } else {
-        g.inter = { kind: "pay", payerIdx: t, amount: ef.amount };
-        break;
-      }
+      // human decision needed — stop and wait
+      g.inter = { kind: "jsn", decider: dIdx, targetIdx: t, threat: describeThreat(g, ef), hasJSN: true };
+      return "wait";
     }
-    ef.queue.shift();
-    ef.jsn = null;
-    checkWin(g);
   }
+  // guard: the fall-through above could leave us with a resolved/blocked state
+  if (g.inter || g.winner != null) return g.inter ? "wait" : "done";
+
+  const canceled = ef.jsn.cancels % 2 === 1;
+  if (canceled) {
+    log(g, `Action against ${g.players[t].name} was cancelled.`);
+  } else if (ef.type === "sly") {
+    const tp = g.players[t], sp = g.players[ef.src];
+    const arr = tp.props[ef.fromColor] || [];
+    const card = arr.find((c) => c.id === ef.cardId);
+    if (card) {
+      tp.props[ef.fromColor] = arr.filter((c) => c.id !== card.id);
+      if (!tp.props[ef.fromColor].length) delete tp.props[ef.fromColor];
+      const col = card.kind === "prop" ? card.color : card.color || ef.fromColor;
+      if (!sp.props[col]) sp.props[col] = [];
+      sp.props[col].push(card);
+      log(g, `🕶️ ${sp.name} steals ${cardLabel(card)} from ${tp.name}.`);
+      announce(g, { kind: "result", actor: ef.src, target: t, impact: `🕶️ ${sp.name} stole ${cardLabel(card)} from ${tp.name}` });
+      transfer(g, { fromIdx: t, toIdx: ef.src, dir: "property", label: cardLabel(card) });
+    }
+  } else if (ef.type === "forced") {
+    const tp = g.players[t], sp = g.players[ef.src];
+    const theirArr = tp.props[ef.theirColor] || [];
+    const myArr = sp.props[ef.myColor] || [];
+    const theirCard = theirArr.find((c) => c.id === ef.theirId);
+    const myCard = myArr.find((c) => c.id === ef.myId);
+    if (theirCard && myCard) {
+      tp.props[ef.theirColor] = theirArr.filter((c) => c.id !== theirCard.id);
+      if (!tp.props[ef.theirColor].length) delete tp.props[ef.theirColor];
+      sp.props[ef.myColor] = myArr.filter((c) => c.id !== myCard.id);
+      if (!sp.props[ef.myColor].length) delete sp.props[ef.myColor];
+      const tc = theirCard.kind === "prop" ? theirCard.color : theirCard.color || ef.theirColor;
+      const mc = myCard.kind === "prop" ? myCard.color : myCard.color || ef.myColor;
+      if (!sp.props[tc]) sp.props[tc] = [];
+      sp.props[tc].push(theirCard);
+      if (!tp.props[mc]) tp.props[mc] = [];
+      tp.props[mc].push(myCard);
+      log(g, `🔁 ${sp.name} forces a trade with ${tp.name}.`);
+      announce(g, { kind: "result", actor: ef.src, target: t, impact: `🔁 ${sp.name} swapped their ${cardLabel(myCard)} for ${tp.name}'s ${cardLabel(theirCard)}` });
+      transfer(g, { fromIdx: t, toIdx: ef.src, dir: "property", label: cardLabel(theirCard) });
+    }
+  } else if (ef.type === "break") {
+    const tp = g.players[t], sp = g.players[ef.src];
+    const setCards = tp.props[ef.color] || [];
+    if (setCards.length) {
+      delete tp.props[ef.color];
+      if (!sp.props[ef.color]) sp.props[ef.color] = [];
+      sp.props[ef.color] = sp.props[ef.color].concat(setCards);
+      log(g, `💥 ${sp.name} breaks ${tp.name}'s ${SETS[ef.color].label} set!`);
+      announce(g, { kind: "result", actor: ef.src, target: t, impact: `💥 ${sp.name} stole ${tp.name}'s whole ${SETS[ef.color].label} set!`, big: true });
+      transfer(g, { fromIdx: t, toIdx: ef.src, dir: "property", label: `${SETS[ef.color].label} set` });
+    }
+  } else {
+    const payer = g.players[t];
+    const assets = payAssets(payer);
+    const tot = assets.reduce((s, a) => s + a.card.value, 0);
+    if (tot === 0) { log(g, `${payer.name} has nothing to pay${ef.amount != null ? ` (owed $${ef.amount}M)` : ""}.`); }
+    else if (payer.isBot) {
+      const picks = botPay(payer, ef.amount);
+      const paid = picks.reduce((s, a) => s + a.card.value, 0);
+      // Break the payment down so it's clear what actually landed in the bank
+      // versus what came across as property (which goes to your table, not bank).
+      const cashPaid = picks.filter((a) => a.card.kind === "money" || a.card.kind === "action").reduce((s, a) => s + a.card.value, 0);
+      const propPicks = picks.filter((a) => a.card.kind === "prop" || a.card.kind === "wild");
+      transferAssets(g, t, ef.src, picks);
+      let detail = "";
+      if (cashPaid > 0 && propPicks.length) detail = ` ($${cashPaid}M cash + ${propPicks.length} propert${propPicks.length === 1 ? "y" : "ies"})`;
+      else if (propPicks.length && !cashPaid) detail = ` (in property, not cash)`;
+      // If they couldn't cover the full debt, say so — otherwise a short payment
+      // looks like money went missing when really they had nothing left to give.
+      const shortfall = ef.amount != null ? ef.amount - paid : 0;
+      const shortNote = shortfall > 0 ? ` — that's all they had (owed $${ef.amount}M, short $${shortfall}M)` : "";
+      log(g, `💸 ${payer.name} pays ${g.players[ef.src].name} $${paid}M${detail}${shortNote}.`);
+      announce(g, { kind: "result", actor: ef.src, target: t, impact: `💸 ${payer.name} paid ${g.players[ef.src].name} $${paid}M${detail}${shortNote}` });
+      transfer(g, { fromIdx: t, toIdx: ef.src, dir: "money", label: `$${paid}M` });
+    } else {
+      g.inter = { kind: "pay", payerIdx: t, amount: ef.amount };
+      return "wait";
+    }
+  }
+  ef.queue.shift();
+  ef.jsn = null;
+  checkWin(g);
+  return (g.pend && g.pend.queue.length && !g.inter && g.winner == null) ? "more" : "done";
 }
 
 /* ---------------- turn flow ---------------- */
@@ -573,7 +605,7 @@ export function botStep(g) {
     const completesA = needA === 1 ? 1 : 0, completesB = needB === 1 ? 1 : 0;
     return completesB - completesA || needA - needB || b.value - a.value;
   });
-  if (propsHand[0]) { c = propsHand[0]; removeHand(p, c.id); placeProp(p, c, g, i); g.plays--; log(g, `${p.name} plays ${c.name}.`); checkWin(g); return true; }
+  if (propsHand[0]) { c = propsHand[0]; removeHand(p, c.id); placeProp(p, c, g, i); g.plays--; log(g, `${p.name} plays ${cardLabel(c)}.`); checkWin(g); return true; }
 
   // ---- 3. Wilds: place to complete or best-advance a set. ----
   c = p.hand.find((x) => x.kind === "wild");
