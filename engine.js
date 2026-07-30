@@ -28,7 +28,7 @@ export const ACT = {
   doublerent:    { name: "Double The Rent",  desc: "Play with a Rent card to double it.", v: 1 },
 };
 
-export const BOT_NAMES = ["Bot Biggie Fudge", "Bot Cheeto", "Bot Smitty", "Bot Nips", "Bot Lil' Dawg", "Bot Hambino", "Bot Slushy", "Bot Dulce", "Bot Ramirez", "Bot Nantucky", "Bot Makawish"];
+export const BOT_NAMES = ["Bot Biggie Fudge", "Bot Cheeto", "Bot Smitty", "Bot Nips", "Bot Lil' Dawg", "Bot Hambino", "Bot Slushy", "Bot Dulce", "Bot Ramirez", "Bot Nantucky", "Bot Makawish", "Bot Travis", "Bot Alissa"];
 
 // South Florida / 954 flavor quips, occasionally dropped into the log for vibe.
 export const QUIPS = [
