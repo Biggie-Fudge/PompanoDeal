@@ -151,7 +151,7 @@ export function rentFor(p, c) {
   const n = Math.min(propsIn(p, c).length, SETS[c].size);
   if (n === 0) return 0;
   let r = SETS[c].rent[n - 1];
-  bldsIn(p, c).forEach((b) => (r += b.action === "house" ? 3 : 4));
+  bldsIn(p, c).forEach((b) => (r += b.action === "house" ? 3 : b.action === "hotel" ? 4 : b.action === "shack" ? 5 : 0));
   return r;
 }
 export function payAssets(p) {
@@ -337,11 +337,41 @@ export function describeThreat(g, ef) {
   if (ef.type === "break") {
     return { attacker, verb: "is about to steal", what: `your whole ${SETS[ef.color]?.label || ""} set!`, emoji: "💥", kind: "Deal Breaker" };
   }
+  if (ef.type === "heist") {
+    return { attacker, verb: "is heisting", what: "a card from your bank!", emoji: "🧨", kind: "Heist" };
+  }
+  if (ef.type === "supersly") {
+    return { attacker, verb: "is sweeping all your", what: `${SETS[ef.color]?.label || ""} cards!`, emoji: "🕶️", kind: "Super Sly Deal" };
+  }
+  if (ef.type === "unfairtrade") {
+    return { attacker, verb: "wants to swap", what: "entire banks with you!", emoji: "🔀", kind: "Unfair Trade" };
+  }
+  if (ef.type === "forceddebt") {
+    return { attacker, verb: "is forcing", what: "a debt chip on you — you'll owe a hand card!", emoji: "⛓️", kind: "Forced Debt" };
+  }
   const amt = ef.amount != null ? `$${ef.amount}M` : "money";
   return { attacker, verb: "is charging you", what: amt, emoji: "💸", kind: "Payment" };
 }
 
 /* ---------------- pending-effect engine (Just Say No chains) ---------------- */
+// No Mercy: when a payer can't fully cover a debt, they hand the creditor one of
+// their 3 debt chips. Next turn they must pay it off with a card from their hand.
+// If they're out of chips, the shortfall is simply forgiven (creditor keeps chips).
+export function giveDebtChipIfShort(g, debtorIdx, creditorIdx, shortfall) {
+  if (g.ruleset !== "nomercy" || !(shortfall > 0)) return;
+  const debtor = g.players[debtorIdx], creditor = g.players[creditorIdx];
+  if (debtor.debtChips == null) return;
+  if (debtor.debtChips <= 0) {
+    log(g, `⛓️ ${debtor.name} is out of debt chips — the rest is forgiven.`);
+    return;
+  }
+  debtor.debtChips--;
+  debtor.owedChips = debtor.owedChips || [];
+  debtor.owedChips.push({ to: creditorIdx });
+  log(g, `⛓️ ${debtor.name} hands ${creditor.name} a DEBT CHIP — a hand card is owed next turn.`);
+  announce(g, { kind: "result", actor: creditorIdx, target: debtorIdx, impact: `⛓️ ${debtor.name} went into debt to ${creditor.name}!`, big: true });
+}
+
 // Resolve the ENTIRE pending chain at once (used by single-player and any caller
 // that doesn't need pacing). Multiplayer uses stepOnce on a timer instead.
 export function step(g) {
@@ -437,11 +467,74 @@ export function stepOnce(g) {
       announce(g, { kind: "result", actor: ef.src, target: t, impact: `💥 ${sp.name} stole ${tp.name}'s whole ${SETS[ef.color].label} set!`, big: true });
       transfer(g, { fromIdx: t, toIdx: ef.src, dir: "property", label: `${SETS[ef.color].label} set` });
     }
+  } else if (ef.type === "heist") {
+    // Take one Bank card (highest value) from the current target.
+    const tp = g.players[t], sp = g.players[ef.src];
+    const bank = tp.bank || [];
+    if (bank.length) {
+      const pick = bank.slice().sort((a, b) => b.value - a.value)[0];
+      tp.bank = bank.filter((c) => c.id !== pick.id);
+      sp.bank.push(pick);
+      log(g, `🧨 ${sp.name} heists $${pick.value}M from ${tp.name}'s bank.`);
+      announce(g, { kind: "result", actor: ef.src, target: t, impact: `🧨 ${sp.name} heisted $${pick.value}M from ${tp.name}` });
+      transfer(g, { fromIdx: t, toIdx: ef.src, dir: "money", label: `$${pick.value}M` });
+    }
+  } else if (ef.type === "supersly") {
+    // Take ALL properties matching ef.color from this target (incl. wilds that can be that color).
+    const tp = g.players[t], sp = g.players[ef.src];
+    const taken = [];
+    ORDER.forEach((col) => {
+      const arr = tp.props[col] || [];
+      const keep = [];
+      arr.forEach((c) => {
+        const matches = (c.kind === "prop" && c.color === ef.color) ||
+          (c.kind === "wild" && (c.colors === "all" || (Array.isArray(c.colors) && c.colors.includes(ef.color)))) ||
+          (c.kind === "action" && col === ef.color); // buildings on that color travel too
+        if (matches) taken.push(c); else keep.push(c);
+      });
+      if (keep.length) tp.props[col] = keep; else delete tp.props[col];
+    });
+    if (taken.length) {
+      if (!sp.props[ef.color]) sp.props[ef.color] = [];
+      taken.forEach((c) => {
+        // place stolen card under the chosen color (wilds adopt it; props keep their own color pile)
+        const dest = c.kind === "prop" ? c.color : ef.color;
+        if (!sp.props[dest]) sp.props[dest] = [];
+        if (c.kind === "wild") c.color = ef.color;
+        sp.props[dest].push(c);
+      });
+      log(g, `🕶️ ${sp.name} Super Sly Deals ${taken.length} ${SETS[ef.color].label} card${taken.length > 1 ? "s" : ""} from ${tp.name}.`);
+      announce(g, { kind: "result", actor: ef.src, target: t, impact: `🕶️ ${sp.name} swept ${taken.length} ${SETS[ef.color].label} from ${tp.name}` });
+      transfer(g, { fromIdx: t, toIdx: ef.src, dir: "property", label: `${SETS[ef.color].label} ×${taken.length}` });
+    }
+  } else if (ef.type === "forceddebt") {
+    // Take one of the target's debt chips directly — they owe the attacker a hand card next turn.
+    const tp = g.players[t], sp = g.players[ef.src];
+    if ((tp.debtChips || 0) > 0) {
+      tp.debtChips--;
+      tp.owedChips = tp.owedChips || [];
+      tp.owedChips.push({ to: ef.src });
+      log(g, `⛓️ ${sp.name} forces ${tp.name} into debt — a hand card is owed next turn.`);
+      announce(g, { kind: "result", actor: ef.src, target: t, impact: `⛓️ ${sp.name} took a debt chip from ${tp.name}!` });
+    } else {
+      log(g, `${tp.name} has no debt chips left to take.`);
+    }
+  } else if (ef.type === "unfairtrade") {
+    // Swap the two players' entire Banks.
+    const tp = g.players[t], sp = g.players[ef.src];
+    const mine = sp.bank || [], theirs = tp.bank || [];
+    sp.bank = theirs; tp.bank = mine;
+    const myTot = mine.reduce((s, c) => s + c.value, 0), thTot = theirs.reduce((s, c) => s + c.value, 0);
+    log(g, `🔀 ${sp.name} swaps banks with ${tp.name} ($${myTot}M ↔ $${thTot}M).`);
+    announce(g, { kind: "result", actor: ef.src, target: t, impact: `🔀 ${sp.name} swapped banks with ${tp.name}` });
   } else {
     const payer = g.players[t];
     const assets = payAssets(payer);
     const tot = assets.reduce((s, a) => s + a.card.value, 0);
-    if (tot === 0) { log(g, `${payer.name} has nothing to pay${ef.amount != null ? ` (owed $${ef.amount}M)` : ""}.`); }
+    if (tot === 0) {
+      log(g, `${payer.name} has nothing to pay${ef.amount != null ? ` (owed $${ef.amount}M)` : ""}.`);
+      giveDebtChipIfShort(g, t, ef.src, ef.amount || 0);
+    }
     else if (payer.isBot) {
       const picks = botPay(payer, ef.amount);
       const paid = picks.reduce((s, a) => s + a.card.value, 0);
@@ -460,6 +553,7 @@ export function stepOnce(g) {
       log(g, `💸 ${payer.name} pays ${g.players[ef.src].name} $${paid}M${detail}${shortNote}.`);
       announce(g, { kind: "result", actor: ef.src, target: t, impact: `💸 ${payer.name} paid ${g.players[ef.src].name} $${paid}M${detail}${shortNote}` });
       transfer(g, { fromIdx: t, toIdx: ef.src, dir: "money", label: `$${paid}M` });
+      giveDebtChipIfShort(g, t, ef.src, shortfall);
     } else {
       g.inter = { kind: "pay", payerIdx: t, amount: ef.amount };
       return "wait";
@@ -488,6 +582,10 @@ export function advance(g) {
   g.turnActorName = p.name;
   g.turnActions = [];
   log(g, `— ${p.name}'s turn —`);
+  // No Mercy: settle debt chips before playing. Humans get a prompt; bots settle in botStep.
+  if (g.ruleset === "nomercy" && (p.owedChips || []).length > 0 && p.hand.length > 0 && !p.isBot) {
+    g.inter = { kind: "debtchip", payerIdx: g.cur, to: p.owedChips[0].to, remaining: p.owedChips.length };
+  }
 }
 export function endTurn(g) {
   const p = g.players[g.cur];
@@ -530,7 +628,21 @@ export function endOfTurnAlerts(g, p) {
 function botWantsJSN(ef, g, meIdx) {
   if (ef.type === "break") return true;          // never let a full set be stolen
   if (ef.type === "sly" || ef.type === "forced") return true; // protect properties
-  if ((ef.amount || 0) >= 7) return true;        // block painful money demands
+  if (ef.type === "supersly") return true;       // sweeping a whole color hurts — block it
+  if (ef.type === "heist") {                      // block if our bank has something worth protecting
+    const me = meIdx != null ? g.players[meIdx] : null;
+    return !!(me && bankTotal(me) >= 4);
+  }
+  if (ef.type === "unfairtrade") {                // block if our bank is richer than theirs
+    const me = meIdx != null ? g.players[meIdx] : null;
+    const them = g.players[ef.src];
+    return !!(me && them && bankTotal(me) > bankTotal(them));
+  }
+  if (ef.type === "forceddebt") {                 // giving up a hand card hurts most when the hand is thin
+    const me = meIdx != null ? g.players[meIdx] : null;
+    return !!(me && me.hand.length <= 3);
+  }
+  if ((ef.amount || 0) >= 7) return true;        // block painful money demands (incl. Yoink $10M)
   // Block moderate demands only if paying would break one of our sets.
   if ((ef.amount || 0) >= 4 && meIdx != null) {
     const me = g.players[meIdx];
@@ -610,6 +722,33 @@ function setValue(pl, col) {
   return (pl.props[col] || []).reduce((s, x) => s + (x.value || 0), 0);
 }
 
+// Deliver a debt-chip payoff card to the creditor: money/actions go to their bank,
+// properties join their collection. The debtor takes their chip back.
+export function settleOneDebtChip(g, debtorIdx, card) {
+  const debtor = g.players[debtorIdx];
+  const chip = (debtor.owedChips || []).shift();
+  if (!chip) return;
+  const creditor = g.players[chip.to];
+  debtor.hand = debtor.hand.filter((x) => x.id !== card.id);
+  if (card.kind === "prop") {
+    if (!creditor.props[card.color]) creditor.props[card.color] = [];
+    creditor.props[card.color].push(card);
+  } else if (card.kind === "wild") {
+    const col = card.color || (Array.isArray(card.colors) ? card.colors[0] : ORDER[0]);
+    card.color = col;
+    if (!creditor.props[col]) creditor.props[col] = [];
+    creditor.props[col].push(card);
+  } else {
+    creditor.bank.push(card);
+  }
+  debtor.debtChips = (debtor.debtChips || 0) + 1; // chip returns to the debtor
+  g.plays--; // each payoff card counts as one of the turn's 3 plays
+  log(g, `⛓️ ${debtor.name} pays off a debt chip — gives ${creditor.name} ${cardLabel(card)}.`);
+  announce(g, { kind: "result", actor: debtorIdx, target: chip.to, impact: `⛓️ ${debtor.name} paid off a debt chip with ${cardLabel(card)}` });
+  transfer(g, { fromIdx: debtorIdx, toIdx: chip.to, dir: card.kind === "prop" || card.kind === "wild" ? "property" : "money", label: cardLabel(card) });
+  checkWin(g);
+}
+
 // One bot move per call. Returns true if it did something (caller loops with delay).
 // This is the "Genius" bot: ruthless, optimal-ish play. No difficulty levels — every
 // bot plays to win, targets the leader, saves attacks for maximum value, defends hard.
@@ -620,6 +759,20 @@ export function botStep(g) {
   const others = g.players.map((_, x) => x).filter((x) => x !== i);
   const leader = topThreat(g, i, others);
   const leaderClose = leader != null && fullColors(g.players[leader]).length >= 2; // one set from winning
+
+  // ---- 0. No Mercy: settle debt chips first, before any plays for ourselves. ----
+  // Give the LEAST valuable hand card: never Just Say No, never a set-completing property.
+  if (g.ruleset === "nomercy" && (p.owedChips || []).length > 0 && p.hand.length > 0) {
+    const rank = (x) => {
+      if (x.action === "justsayno") return 99;                       // never give away defense
+      if (x.kind === "prop" && SETS[x.color].size - propsIn(g.players[p.owedChips[0].to], x.color).length === 1) return 90; // would complete THEIR set
+      if (x.kind === "prop" || x.kind === "wild") return 50 + x.value; // keep properties if possible
+      return x.value;                                                 // cheapest money/action first
+    };
+    const card = [...p.hand].sort((a, b) => rank(a) - rank(b))[0];
+    settleOneDebtChip(g, i, card);
+    return true;
+  }
 
   // ---- 1. Pass Go is almost free value: more cards = more options. Always play it. ----
   let c = p.hand.find((x) => x.action === "passgo");
@@ -774,6 +927,104 @@ export function botStep(g) {
     announce(g, { kind: "birthday", actor: i, impact: "Everyone pays $2M!" });
     g.pend = { type: "birthday", src: i, amount: 2, queue: [...others] };
     step(g); return true;
+  }
+
+  // ---- 8b. No Mercy cards (only present in nomercy deck) ----
+  // Yoink!: like Debt Collector but $10M — target the richest opponent who can pay something.
+  c = p.hand.find((x) => x.action === "yoink");
+  if (c) {
+    const target = (leader != null && bankTotal(g.players[leader]) >= 3)
+      ? leader : [...others].sort((a, b) => bankTotal(g.players[b]) - bankTotal(g.players[a]))[0];
+    if (target != null && bankTotal(g.players[target]) >= 2) {
+      removeHand(p, c.id); g.discard.push(c); g.plays--;
+      log(g, `${p.name} plays Yoink! on ${g.players[target].name} — $10M owed.`);
+      announce(g, { kind: "yoink", actor: i, target, impact: "$10M please!" });
+      g.pend = { type: "debt", src: i, amount: 10, queue: [target] };
+      step(g); return true;
+    }
+  }
+  // Pass Go, Go, Go!: draw to 7 when our hand is running low.
+  c = p.hand.find((x) => x.action === "passgogogo");
+  if (c && p.hand.length <= 4) {
+    removeHand(p, c.id); g.discard.push(c); g.plays--;
+    const need = Math.max(0, 7 - p.hand.length);
+    if (need) draw(g, i, need);
+    log(g, `${p.name} plays Pass Go, Go, Go! — draws to 7.`);
+    announce(g, { kind: "passgogogo", actor: i, impact: "Draws to 7 cards" });
+    return true;
+  }
+  // Heist: rob a bank card from everyone, worth it if the table has cash.
+  c = p.hand.find((x) => x.action === "heist");
+  if (c) {
+    const richTargets = others.filter((o) => (g.players[o].bank || []).length > 0);
+    const potentialLoot = richTargets.reduce((s, o) => s + Math.max(...(g.players[o].bank.map((b) => b.value))), 0);
+    if (richTargets.length >= 1 && potentialLoot >= 4) {
+      removeHand(p, c.id); g.discard.push(c); g.plays--;
+      log(g, `${p.name} pulls a Heist on the whole table!`);
+      announce(g, { kind: "heist", actor: i, impact: "Robbing every bank!", big: true });
+      g.pend = { type: "heist", src: i, queue: richTargets };
+      step(g); return true;
+    }
+  }
+  // Super Sly Deal: sweep the color where opponents hold the most cards (favor set-completing).
+  c = p.hand.find((x) => x.action === "supersly");
+  if (c) {
+    let bestCol = null, bestCount = 0;
+    ORDER.forEach((col) => {
+      let cnt = 0;
+      others.forEach((o) => {
+        (g.players[o].props[col] || []).forEach((x) => { if (x.kind === "prop" || x.kind === "wild") cnt++; });
+      });
+      // prefer colors that help us complete a set we've started
+      const bonus = (propsIn(p, col).length > 0 && !isFull(p, col)) ? 2 : 0;
+      if (cnt + bonus > bestCount) { bestCount = cnt + bonus; bestCol = col; }
+    });
+    if (bestCol && bestCount >= 2) {
+      removeHand(p, c.id); g.discard.push(c); g.plays--;
+      log(g, `${p.name} plays Super Sly Deal on ${SETS[bestCol].label}!`);
+      announce(g, { kind: "supersly", actor: i, impact: `Sweeps all ${SETS[bestCol].label}!`, big: true });
+      g.pend = { type: "supersly", src: i, color: bestCol, queue: [...others] };
+      step(g); return true;
+    }
+  }
+  // Unfair Trade: swap banks if an opponent's bank is meaningfully richer than ours.
+  c = p.hand.find((x) => x.action === "unfairtrade");
+  if (c && (p.bank || []).length > 0) {
+    const richest = [...others].sort((a, b) => bankTotal(g.players[b]) - bankTotal(g.players[a]))[0];
+    if (richest != null && bankTotal(g.players[richest]) >= bankTotal(p) + 4) {
+      removeHand(p, c.id); g.discard.push(c); g.plays--;
+      log(g, `${p.name} forces an Unfair Trade with ${g.players[richest].name}.`);
+      announce(g, { kind: "unfairtrade", actor: i, target: richest, impact: "Swapping banks!" });
+      g.pend = { type: "unfairtrade", src: i, queue: [richest] };
+      step(g); return true;
+    }
+  }
+
+  // Forced Debt: chain the leader into debt (they lose a hand card + tempo).
+  c = p.hand.find((x) => x.action === "forceddebt");
+  if (c) {
+    const target = leader != null && (g.players[leader].debtChips || 0) > 0
+      ? leader
+      : others.find((o) => (g.players[o].debtChips || 0) > 0);
+    if (target != null) {
+      removeHand(p, c.id); g.discard.push(c); g.plays--;
+      log(g, `${p.name} plays Forced Debt on ${g.players[target].name}.`);
+      announce(g, { kind: "forceddebt", actor: i, target, impact: "Chained into debt!" });
+      g.pend = { type: "forceddebt", src: i, queue: [target] };
+      step(g); return true;
+    }
+  }
+  // Shack: +$5M rent on our most loaded color (one shack per color pile).
+  c = p.hand.find((x) => x.action === "shack");
+  if (c) {
+    const elig = ORDER.filter((col) => propsIn(p, col).length > 0 && !bldsIn(p, col).some((b) => b.action === "shack"))
+      .sort((a, b) => propsIn(p, b).length - propsIn(p, a).length);
+    if (elig[0] && propsIn(p, elig[0]).length >= 2) {
+      removeHand(p, c.id); p.props[elig[0]].push(c); g.plays--;
+      log(g, `${p.name} adds a Shack to ${SETS[elig[0]].label} (+$5M rent).`);
+      announce(g, { kind: "shack", actor: i, impact: `Shack on ${SETS[elig[0]].label} — +$5M rent` });
+      return true;
+    }
   }
 
   // ---- 9. House/Hotel: boost rent on our biggest complete set. ----

@@ -8,7 +8,7 @@ import { dirname, join } from "path";
 import {
   createGame, viewFor, step, stepOnce, endTurn, advance, botStep, checkWin,
   removeHand, placeProp, draw, log, announce, banner, transfer, endOfTurnAlerts, rentFor, propsIn, isFull, fullColors,
-  bldsIn, payAssets, transferAssets, bankTotal, cardLabel, SETS, ORDER, ACT,
+  bldsIn, payAssets, transferAssets, bankTotal, cardLabel, giveDebtChipIfShort, settleOneDebtChip, SETS, ORDER, ACT,
 } from "./engine.js";
 import { initTelemetry, record as tRecord, buildReport, isEnabled as tEnabled } from "./telemetry.js";
 import { activeTheme, activeThemeId } from "./themes.js";
@@ -410,6 +410,22 @@ io.on("connection", (socket) => {
     const others = g.players.map((_, x) => x).filter((x) => x !== me);
 
     if (action === "passgo") { removeHand(p, cardId); g.discard.push(card); draw(g, me, 2); g.plays--; log(g, `${p.name} plays Pass Go.`); announce(g, { kind: "passgo", actor: me, impact: "Draws 2 cards" }); return; }
+    if (action === "passgogogo") {
+      removeHand(p, cardId); g.discard.push(card); g.plays--;
+      const before = p.hand.length; const need = Math.max(0, 7 - before);
+      if (need > 0) draw(g, me, need);
+      log(g, `${p.name} plays Pass Go, Go, Go! — draws up to 7.`);
+      announce(g, { kind: "passgogogo", actor: me, impact: `Draws to 7 cards` });
+      return;
+    }
+    if (action === "yoink") {
+      const t = payload.target;
+      if (!validIdx(g, t) || !others.includes(t)) return;
+      removeHand(p, cardId); g.discard.push(card); g.plays--;
+      log(g, `${p.name} plays Yoink! on ${g.players[t].name} — $10M owed.`);
+      announce(g, { kind: "yoink", actor: me, target: t, impact: "$10M please!" });
+      g.pend = { type: "debt", src: me, amount: 10, queue: [t] }; stepOnce(g); return;
+    }
     if (action === "birthday") { removeHand(p, cardId); g.discard.push(card); g.plays--; log(g, `🎂 ${p.name} declares a birthday!`); announce(g, { kind: "birthday", actor: me, impact: "Everyone pays $2M!" }); g.pend = { type: "birthday", src: me, amount: 2, queue: others }; stepOnce(g); return; }
     if (action === "debtcollector") {
       const t = payload.target;
@@ -437,6 +453,57 @@ io.on("connection", (socket) => {
       if (!propsIn(tp, theirColor).some((c) => c.id === theirId)) return;
       if (!propsIn(p, myColor).some((c) => c.id === myId)) return;
       removeHand(p, cardId); g.discard.push(card); g.plays--; log(g, `${p.name} plays Forced Deal on ${tp.name}.`); announce(g, { kind: "forceddeal", actor: me, target, impact: "Forces a swap!" }); g.pend = { type: "forced", src: me, queue: [target], theirColor, theirId, myColor, myId }; stepOnce(g); return;
+    }
+    if (action === "heist") {
+      // Take one Bank card (highest value) from every other player. JSN-able per target.
+      removeHand(p, cardId); g.discard.push(card); g.plays--;
+      log(g, `${p.name} pulls a Heist on the whole table!`);
+      announce(g, { kind: "heist", actor: me, impact: "Robbing every bank!", big: true });
+      g.pend = { type: "heist", src: me, queue: others.filter((o) => (g.players[o].bank || []).length > 0) };
+      stepOnce(g); return;
+    }
+    if (action === "supersly") {
+      const { color } = payload;
+      if (!validColor(color)) return;
+      // Only valid if at least one opponent has a matching property (incl. wilds).
+      const anyone = others.some((o) => (g.players[o].props[color] || []).length > 0 ||
+        ORDER.some((cc) => (g.players[o].props[cc] || []).some((x) => x.kind === "wild" && (x.colors === "all" || (Array.isArray(x.colors) && x.colors.includes(color))))));
+      if (!anyone) return;
+      removeHand(p, cardId); g.discard.push(card); g.plays--;
+      log(g, `${p.name} plays Super Sly Deal on ${SETS[color].label}!`);
+      announce(g, { kind: "supersly", actor: me, impact: `Sweeps all ${SETS[color].label}!`, big: true });
+      g.pend = { type: "supersly", src: me, color, queue: others.slice() };
+      stepOnce(g); return;
+    }
+    if (action === "unfairtrade") {
+      const t = payload.target;
+      if (!validIdx(g, t) || !others.includes(t)) return;
+      if ((p.bank || []).length === 0) return; // need at least one bank card to play it
+      removeHand(p, cardId); g.discard.push(card); g.plays--;
+      log(g, `${p.name} forces an Unfair Trade with ${g.players[t].name}.`);
+      announce(g, { kind: "unfairtrade", actor: me, target: t, impact: "Swapping banks!" });
+      g.pend = { type: "unfairtrade", src: me, queue: [t] };
+      stepOnce(g); return;
+    }
+    if (action === "forceddebt") {
+      const t = payload.target;
+      if (!validIdx(g, t) || !others.includes(t)) return;
+      if ((g.players[t].debtChips || 0) <= 0) return; // no chips to take
+      removeHand(p, cardId); g.discard.push(card); g.plays--;
+      log(g, `${p.name} plays Forced Debt on ${g.players[t].name}.`);
+      announce(g, { kind: "forceddebt", actor: me, target: t, impact: "Chained into debt!" });
+      g.pend = { type: "forceddebt", src: me, queue: [t] };
+      stepOnce(g); return;
+    }
+    if (action === "shack") {
+      const { color } = payload;
+      if (!validColor(color)) return;
+      if (propsIn(p, color).length === 0) return;                       // must have a property there
+      if (bldsIn(p, color).some((b) => b.action === "shack")) return;   // one shack per pile
+      removeHand(p, cardId); p.props[color].push(card); g.plays--;
+      log(g, `${p.name} adds a Shack to ${SETS[color].label} (+$5M rent).`);
+      announce(g, { kind: "shack", actor: me, impact: `Shack on ${SETS[color].label} — +$5M rent` });
+      return;
     }
     if (action === "house" || action === "hotel") {
       const { color } = payload;
@@ -551,8 +618,31 @@ io.on("connection", (socket) => {
     transferAssets(g, g.inter.payerIdx, g.pend.src, picks);
     log(g, `💸 ${payer.name} pays ${g.players[g.pend.src].name} $${paid}M.`);
     transfer(g, { fromIdx: g.inter.payerIdx, toIdx: g.pend.src, dir: "money", label: `$${paid}M` });
+    giveDebtChipIfShort(g, g.inter.payerIdx, g.pend.src, (g.inter.amount || 0) - paid);
     g.pend.queue.shift(); g.pend.jsn = null; g.inter = null;
     checkWin(g); stepOnce(g);
+    pushGameViews(room); pumpBots(room);
+    cb?.({ ok: true });
+  });
+
+  // No Mercy: the debtor picks one hand card to pay off a debt chip at turn start.
+  socket.on("settleDebtChip", ({ cardId }, cb) => {
+    const room = rooms.get(socket.data.code);
+    if (!room || !room.game) return;
+    const g = room.game;
+    if (g.inter?.kind !== "debtchip") return;
+    const seat = room.seats[g.inter.payerIdx];
+    if (seat?.sid !== socket.id) return cb?.({ ok: false, error: "Not your debt." });
+    const debtor = g.players[g.inter.payerIdx];
+    const card = debtor.hand.find((x) => x.id === cardId);
+    if (!card) return cb?.({ ok: false, error: "Card not in hand." });
+    settleOneDebtChip(g, g.inter.payerIdx, card);
+    // More chips owed (and cards to pay with)? Re-prompt; otherwise release the turn.
+    if ((debtor.owedChips || []).length > 0 && debtor.hand.length > 0 && g.plays > 0) {
+      g.inter = { kind: "debtchip", payerIdx: g.inter.payerIdx, to: debtor.owedChips[0].to, remaining: debtor.owedChips.length };
+    } else {
+      g.inter = null;
+    }
     pushGameViews(room); pumpBots(room);
     cb?.({ ok: true });
   });
