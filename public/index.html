@@ -198,8 +198,8 @@ const SETS = {
   utility:{label:"Utility",size:2,rent:[1,2],hex:"#9cab3c"},
 };
 const ORDER=["brown","lightblue","pink","orange","red","yellow","green","darkblue","transit","utility"];
-const ACT={dealbreaker:{name:"Deal Breaker",v:5},justsayno:{name:"Just Say No",v:4},slydeal:{name:"Sly Deal",v:3},forceddeal:{name:"Forced Deal",v:3},debtcollector:{name:"Debt Collector",v:3},birthday:{name:"It's My Birthday",v:2},passgo:{name:"Pass Go",v:1},house:{name:"House",v:3},hotel:{name:"Hotel",v:4},doublerent:{name:"Double The Rent",v:1}};
-const EMOJI={dealbreaker:"💥",justsayno:"🚫",slydeal:"🕶️",forceddeal:"🔁",debtcollector:"💰",birthday:"🎂",passgo:"🎲",house:"🏠",hotel:"🏨",doublerent:"✖️2"};
+const ACT={dealbreaker:{name:"Deal Breaker",v:5},justsayno:{name:"Just Say No",v:4},slydeal:{name:"Sly Deal",v:3},forceddeal:{name:"Forced Deal",v:3},debtcollector:{name:"Debt Collector",v:3},birthday:{name:"It's My Birthday",v:2},passgo:{name:"Pass Go",v:1},house:{name:"House",v:3},hotel:{name:"Hotel",v:4},doublerent:{name:"Double The Rent",v:1},supersly:{name:"Super Sly Deal",v:3},forceddebt:{name:"Forced Debt",v:3},goagain:{name:"Go Again",v:1},heist:{name:"Heist",v:3},marketcrash:{name:"Market Crash",v:3},passgogogo:{name:"Pass Go, Go, Go!",v:1},repossession:{name:"Repossession",v:3},shack:{name:"Shack",v:2},taxcollector:{name:"Tax Collector",v:3},toughluck:{name:"Tough Luck",v:3},unfairtrade:{name:"Unfair Trade",v:2},yoink:{name:"Yoink!",v:3}};
+const EMOJI={dealbreaker:"💥",justsayno:"🚫",slydeal:"🕶️",forceddeal:"🔁",debtcollector:"💰",birthday:"🎂",passgo:"🎲",house:"🏠",hotel:"🏨",doublerent:"✖️2",supersly:"🕶️",forceddebt:"⛓️",goagain:"🔄",heist:"🧨",marketcrash:"📉",passgogogo:"🎲",repossession:"🚚",shack:"🛖",taxcollector:"🧾",toughluck:"😤",unfairtrade:"🔀",yoink:"🫳"};
 
 const propsIn=(p,c)=>(p.props[c]||[]).filter(x=>x.kind==="prop"||x.kind==="wild");
 const bldsIn=(p,c)=>(p.props[c]||[]).filter(x=>x.kind==="action");
@@ -209,7 +209,7 @@ const fullColors=p=>ORDER.filter(c=>isFull(p,c));
 const trueWilds=p=>{let n=0;ORDER.forEach(c=>(p.props[c]||[]).forEach(x=>{if(x.kind==="wild"&&x.colors==="all")n++;}));return n;};
 const bankTotal=p=>(p.bank||[]).reduce((s,c)=>s+c.value,0);
 function rentFor(p,c){const n=Math.min(propsIn(p,c).length,SETS[c].size);if(!n)return 0;let r=SETS[c].rent[n-1];bldsIn(p,c).forEach(b=>r+=b.action==="house"?3:4);return r;}
-function cardLabel(c){if(!c)return"card";if(c.kind==="money")return"$"+c.value+"M";if(c.kind==="prop")return c.name;if(c.kind==="wild")return c.colors==="all"?"Multi Wild":"Wild";if(c.kind==="rent")return c.colors==="all"?"Wild Rent":"Rent";return ACT[c.action].name;}
+function cardLabel(c){if(!c)return"card";if(c.kind==="money")return"$"+c.value+"M";if(c.kind==="prop")return c.name;if(c.kind==="wild")return c.colors==="all"?"Multi Wild":"Wild";if(c.kind==="rent")return c.colors==="all"?"Wild Rent":"Rent";return (ACT[c.action]&&ACT[c.action].name)||c.action||"Action";}
 
 /* ============ beach-tycoon mascot (original SVG) ============ */
 function mascotSVG(size, mood){
@@ -418,7 +418,7 @@ function showAnnounce(a){
   const mood = a.kind==="justsayno" ? "smug" : (a.kind==="dealbreaker" ? "smug" : (a.kind==="rent"||a.kind==="debtcollector" ? "smug" : "toast"));
   const emoji = EMOJI[a.kind] || "🎴";
   const titleColor = a.kind==="justsayno" ? "var(--teal)" : (big ? "#fff" : "var(--gold)");
-  const headline = isAction ? ACT[a.kind].name : (a.kind==="rent" ? "RENT!" : a.kind.toUpperCase());
+  const headline = isAction ? ((ACT[a.kind]&&ACT[a.kind].name)||a.kind.toUpperCase()) : (a.kind==="rent" ? "RENT!" : a.kind.toUpperCase());
 
   // pseudo-card to render with cardHTML
   let cardObj;
@@ -981,8 +981,8 @@ function cardHTML(c,opts={}){
   } else {
     inner=`<div style="display:flex;flex-direction:column;height:100%">
       <div style="color:#fff;text-align:center;font-family:var(--disp);padding:2px 0;background:var(--coral);border-radius:11px 11px 0 0;font-size:${small?9:11}px;border-bottom:3px solid var(--outline);text-shadow:0 1px 0 rgba(0,0,0,.3)">ACTION!</div>
-      <div style="text-align:center;font-size:${small?18:26}px;line-height:1.4">${EMOJI[c.action]}</div>
-      <div style="flex:1;display:flex;align-items:flex-start;justify-content:center;text-align:center;font-weight:700;padding:0 4px;line-height:1.05;font-size:${small?8.5:10.5}px;color:#37424d">${ACT[c.action].name}</div>
+      <div style="text-align:center;font-size:${small?18:26}px;line-height:1.4">${EMOJI[c.action]||"🎴"}</div>
+      <div style="flex:1;display:flex;align-items:flex-start;justify-content:center;text-align:center;font-weight:700;padding:0 4px;line-height:1.05;font-size:${small?8.5:10.5}px;color:#37424d">${(ACT[c.action]&&ACT[c.action].name)||c.action||"Action"}</div>
       ${coin(c.value,small)}</div>`;
   }
   const shadow=sel?`0 0 0 4px var(--teal),3px 4px 0 rgba(10,20,24,.5)`:`3px 4px 0 rgba(10,20,24,.5)`;
