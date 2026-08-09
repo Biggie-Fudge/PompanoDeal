@@ -349,6 +349,18 @@ export function describeThreat(g, ef) {
   if (ef.type === "forceddebt") {
     return { attacker, verb: "is forcing", what: "a debt chip on you — you'll owe a hand card!", emoji: "⛓️", kind: "Forced Debt" };
   }
+  if (ef.type === "marketcrash") {
+    return { attacker, verb: "is about to take", what: "a property of their choice from you!", emoji: "📉", kind: "Market Crash" };
+  }
+  if (ef.type === "toughluck") {
+    return { attacker, verb: "is grabbing all", what: `${ef.cardType || ""} cards from your hand!`, emoji: "😤", kind: "Tough Luck" };
+  }
+  if (ef.type === "repossession") {
+    return { attacker, verb: "is repossessing", what: "everything but ONE of your properties!", emoji: "🚚", kind: "Repossession" };
+  }
+  if (ef.type === "taxcollector") {
+    return { attacker, verb: "is taxing away", what: "everything but ONE of your bank cards!", emoji: "🧾", kind: "Tax Collector" };
+  }
   const amt = ef.amount != null ? `$${ef.amount}M` : "money";
   return { attacker, verb: "is charging you", what: amt, emoji: "💸", kind: "Payment" };
 }
@@ -507,6 +519,74 @@ export function stepOnce(g) {
       announce(g, { kind: "result", actor: ef.src, target: t, impact: `🕶️ ${sp.name} swept ${taken.length} ${SETS[ef.color].label} from ${tp.name}` });
       transfer(g, { fromIdx: t, toIdx: ef.src, dir: "property", label: `${SETS[ef.color].label} ×${taken.length}` });
     }
+  } else if (ef.type === "marketcrash") {
+    // Take one property from this target: prefer one that completes the attacker's set, else highest value.
+    const tp = g.players[t], sp = g.players[ef.src];
+    let best = null, bestScore = -1;
+    ORDER.forEach((col) => {
+      (tp.props[col] || []).forEach((c) => {
+        if (c.kind !== "prop" && c.kind !== "wild") return;
+        const effCol = c.kind === "prop" ? c.color : col;
+        const completes = SETS[effCol] && (SETS[effCol].size - propsIn(sp, effCol).length === 1) ? 100 : 0;
+        const score = completes + (c.value || 0);
+        if (score > bestScore) { bestScore = score; best = { card: c, col }; }
+      });
+    });
+    if (best) {
+      tp.props[best.col] = (tp.props[best.col] || []).filter((c) => c.id !== best.card.id);
+      if (!tp.props[best.col].length) delete tp.props[best.col];
+      const dest = best.card.kind === "prop" ? best.card.color : best.col;
+      if (best.card.kind === "wild") best.card.color = dest;
+      if (!sp.props[dest]) sp.props[dest] = [];
+      sp.props[dest].push(best.card);
+      log(g, `📉 ${sp.name} crashes the market — takes ${cardLabel(best.card)} from ${tp.name}.`);
+      announce(g, { kind: "result", actor: ef.src, target: t, impact: `📉 ${sp.name} took ${cardLabel(best.card)} from ${tp.name}` });
+      transfer(g, { fromIdx: t, toIdx: ef.src, dir: "property", label: cardLabel(best.card) });
+    }
+  } else if (ef.type === "toughluck") {
+    // Take ALL cards of the named type from the target's hand into the attacker's hand.
+    const tp = g.players[t], sp = g.players[ef.src];
+    const match = (c) => ef.cardType === "property" ? (c.kind === "prop" || c.kind === "wild")
+      : ef.cardType === "money" ? c.kind === "money"
+      : (c.kind === "action" || c.kind === "rent");
+    const taken = tp.hand.filter(match);
+    tp.hand = tp.hand.filter((c) => !match(c));
+    taken.forEach((c) => sp.hand.push(c));
+    if (taken.length) {
+      log(g, `😤 ${sp.name} calls Tough Luck — takes ${taken.length} ${ef.cardType} card${taken.length > 1 ? "s" : ""} from ${tp.name}'s hand.`);
+      announce(g, { kind: "result", actor: ef.src, target: t, impact: `😤 ${sp.name} grabbed ${taken.length} ${ef.cardType} card${taken.length > 1 ? "s" : ""} from ${tp.name}'s hand!` });
+    } else {
+      log(g, `😤 ${sp.name} calls Tough Luck on ${ef.cardType} — but ${tp.name}'s hand had none. Whiff!`);
+      announce(g, { kind: "result", actor: ef.src, target: t, impact: `😤 Tough Luck whiffed — no ${ef.cardType} cards in ${tp.name}'s hand` });
+    }
+  } else if (ef.type === "repossession") {
+    // Target keeps ONE property; the rest are given away. Bot targets decide inline;
+    // human targets get a "pick what to keep" prompt.
+    const tp = g.players[t];
+    const allProps = [];
+    ORDER.forEach((col) => (tp.props[col] || []).forEach((c) => { if (c.kind === "prop" || c.kind === "wild") allProps.push({ card: c, col }); }));
+    if (allProps.length <= 1) {
+      log(g, `${tp.name} has nothing extra to repossess.`);
+    } else if (!tp.isBot) {
+      g.inter = { kind: "repokeep", payerIdx: t };
+      return "wait";
+    } else {
+      // Bot keeps the property in its most-developed color.
+      const keep = allProps.sort((a, b) => propsIn(tp, b.col).length - propsIn(tp, a.col).length)[0];
+      resolveRepossession(g, t, ef.src, keep.card.id);
+    }
+  } else if (ef.type === "taxcollector") {
+    // Target keeps ONE bank card; the rest are given away.
+    const tp = g.players[t];
+    if ((tp.bank || []).length <= 1) {
+      log(g, `${tp.name}'s bank is too small to tax.`);
+    } else if (!tp.isBot) {
+      g.inter = { kind: "taxkeep", payerIdx: t };
+      return "wait";
+    } else {
+      const keep = [...tp.bank].sort((a, b) => b.value - a.value)[0]; // bot keeps its biggest bill
+      resolveTaxCollector(g, t, ef.src, keep.id);
+    }
   } else if (ef.type === "forceddebt") {
     // Take one of the target's debt chips directly — they owe the attacker a hand card next turn.
     const tp = g.players[t], sp = g.players[ef.src];
@@ -642,6 +722,16 @@ function botWantsJSN(ef, g, meIdx) {
     const me = meIdx != null ? g.players[meIdx] : null;
     return !!(me && me.hand.length <= 3);
   }
+  if (ef.type === "repossession") return true;    // losing all-but-one property is catastrophic
+  if (ef.type === "marketcrash") return true;     // they pick our best property — block it
+  if (ef.type === "taxcollector") {               // block when the bank is worth protecting
+    const me = meIdx != null ? g.players[meIdx] : null;
+    return !!(me && bankTotal(me) >= 5);
+  }
+  if (ef.type === "toughluck") {                  // block when our hand is loaded
+    const me = meIdx != null ? g.players[meIdx] : null;
+    return !!(me && me.hand.length >= 4);
+  }
   if ((ef.amount || 0) >= 7) return true;        // block painful money demands (incl. Yoink $10M)
   // Block moderate demands only if paying would break one of our sets.
   if ((ef.amount || 0) >= 4 && meIdx != null) {
@@ -720,6 +810,73 @@ function topThreat(g, meIdx, others) {
 // Value of a color set on the board (sum of property values).
 function setValue(pl, col) {
   return (pl.props[col] || []).reduce((s, x) => s + (x.value || 0), 0);
+}
+
+// Repossession: the target keeps the property with keepId; everything else on their
+// table (props + wilds) is given away round-robin. Orphaned buildings are discarded.
+export function resolveRepossession(g, tIdx, srcIdx, keepId) {
+  const tp = g.players[tIdx];
+  const surrendered = [];
+  ORDER.forEach((col) => {
+    const arr = tp.props[col] || [];
+    const keep = [];
+    arr.forEach((c) => {
+      if (c.id === keepId) { keep.push(c); return; }
+      if (c.kind === "prop" || c.kind === "wild") surrendered.push({ card: c, col });
+      else keep.push(c); // buildings stay for now; orphan check below
+    });
+    if (keep.length) tp.props[col] = keep; else delete tp.props[col];
+  });
+  // Orphaned buildings (piles with no props left) go to the discard.
+  ORDER.forEach((col) => {
+    const arr = tp.props[col] || [];
+    if (arr.length && !arr.some((c) => c.kind === "prop" || c.kind === "wild")) {
+      arr.forEach((c) => g.discard.push(c));
+      delete tp.props[col];
+    }
+  });
+  const gets = distributeAway(g, tIdx, surrendered);
+  const detail = Object.entries(gets).map(([n, k]) => `${n} +${k}`).join(", ");
+  log(g, `🚚 Repossession! ${tp.name} keeps one property — ${surrendered.length} given away${detail ? ` (${detail})` : ""}.`);
+  announce(g, { kind: "result", actor: srcIdx, target: tIdx, impact: `🚚 ${tp.name} was repossessed — kept 1 property, lost ${surrendered.length}!`, big: true });
+  checkWin(g);
+}
+
+// Tax Collector: the target keeps the bank card with keepId; the rest of the bank is given away.
+export function resolveTaxCollector(g, tIdx, srcIdx, keepId) {
+  const tp = g.players[tIdx];
+  const keepCard = (tp.bank || []).find((c) => c.id === keepId);
+  const surrendered = (tp.bank || []).filter((c) => c.id !== keepId).map((c) => ({ card: c, kind: "bank" }));
+  tp.bank = keepCard ? [keepCard] : [];
+  const gets = distributeAway(g, tIdx, surrendered);
+  const detail = Object.entries(gets).map(([n, k]) => `${n} +${k}`).join(", ");
+  log(g, `🧾 Tax Collector! ${tp.name} keeps one bank card — ${surrendered.length} given away${detail ? ` (${detail})` : ""}.`);
+  announce(g, { kind: "result", actor: srcIdx, target: tIdx, impact: `🧾 ${tp.name} was taxed — kept 1 bank card, lost ${surrendered.length}!`, big: true });
+  checkWin(g);
+}
+
+// No Mercy: distribute a target's surrendered cards among the OTHER players
+// (round-robin, poorest-position first). Buildings whose pile emptied go to discard.
+export function distributeAway(g, tIdx, items) {
+  const recipients = g.players.map((_, x) => x).filter((x) => x !== tIdx)
+    .sort((a, b) => (fullColors(g.players[a]).length - fullColors(g.players[b]).length) || (bankTotal(g.players[a]) - bankTotal(g.players[b])));
+  let r = 0;
+  const gets = {};
+  items.forEach((it) => {
+    const card = it.card;
+    if (card.kind === "action") { g.discard.push(card); return; } // orphaned buildings are discarded
+    const to = recipients[r % recipients.length]; r++;
+    const rp = g.players[to];
+    if (it.kind === "bank") rp.bank.push(card);
+    else {
+      const col = card.kind === "prop" ? card.color : (card.color || (Array.isArray(card.colors) ? card.colors[0] : ORDER[0]));
+      if (card.kind === "wild") card.color = col;
+      if (!rp.props[col]) rp.props[col] = [];
+      rp.props[col].push(card);
+    }
+    gets[rp.name] = (gets[rp.name] || 0) + 1;
+  });
+  return gets;
 }
 
 // Deliver a debt-chip payoff card to the creditor: money/actions go to their bank,
@@ -1024,6 +1181,70 @@ export function botStep(g) {
       log(g, `${p.name} adds a Shack to ${SETS[elig[0]].label} (+$5M rent).`);
       announce(g, { kind: "shack", actor: i, impact: `Shack on ${SETS[elig[0]].label} — +$5M rent` });
       return true;
+    }
+  }
+
+  // Go Again: play as our LAST action for a whole fresh turn.
+  c = p.hand.find((x) => x.action === "goagain");
+  if (c && g.plays === 1) {
+    removeHand(p, c.id); g.discard.push(c);
+    g.plays = 3; draw(g, i, 2);
+    log(g, `🔄 ${p.name} plays Go Again — takes another turn!`);
+    announce(g, { kind: "goagain", actor: i, impact: "Takes another turn!", big: true });
+    return true;
+  }
+  // Market Crash: take a property from everyone — best when it completes our sets.
+  c = p.hand.find((x) => x.action === "marketcrash");
+  if (c) {
+    const targets = others.filter((o) => ORDER.some((col) => (g.players[o].props[col] || []).some((x) => x.kind === "prop" || x.kind === "wild")));
+    const completesUs = targets.some((o) => ORDER.some((col) => {
+      const effNeed = SETS[col].size - propsIn(p, col).length;
+      return effNeed === 1 && (g.players[o].props[col] || []).some((x) => x.kind === "prop" || x.kind === "wild");
+    }));
+    if (targets.length >= 2 || completesUs) {
+      removeHand(p, c.id); g.discard.push(c); g.plays--;
+      log(g, `📉 ${p.name} plays Market Crash on the whole table!`);
+      announce(g, { kind: "marketcrash", actor: i, impact: "Takes a property from everyone!", big: true });
+      g.pend = { type: "marketcrash", src: i, queue: targets };
+      step(g); return true;
+    }
+  }
+  // Tough Luck: raid the leader's hand — property if they're close to winning, else money.
+  c = p.hand.find((x) => x.action === "toughluck");
+  if (c) {
+    const target = leader != null ? leader : [...others].sort((a, b) => g.players[b].hand.length - g.players[a].hand.length)[0];
+    if (target != null && g.players[target].hand.length >= 3) {
+      const cardType = leaderClose ? "property" : "money";
+      removeHand(p, c.id); g.discard.push(c); g.plays--;
+      log(g, `😤 ${p.name} calls Tough Luck on ${g.players[target].name} — naming ${cardType}.`);
+      announce(g, { kind: "toughluck", actor: i, target, impact: `Grabbing all ${cardType} cards!` });
+      g.pend = { type: "toughluck", src: i, cardType, queue: [target] };
+      step(g); return true;
+    }
+  }
+  // Repossession: dismantle the leader when they've built up a big spread.
+  c = p.hand.find((x) => x.action === "repossession");
+  if (c && leader != null) {
+    const lp = g.players[leader];
+    const propCount = ORDER.reduce((s, col) => s + propsIn(lp, col).length, 0);
+    if (propCount >= 4) {
+      removeHand(p, c.id); g.discard.push(c); g.plays--;
+      log(g, `🚚 ${p.name} plays Repossession on ${lp.name}!`);
+      announce(g, { kind: "repossession", actor: i, target: leader, impact: "Keep one property — lose the rest!", big: true });
+      g.pend = { type: "repossession", src: i, queue: [leader] };
+      step(g); return true;
+    }
+  }
+  // Tax Collector: gut the richest bank on the table.
+  c = p.hand.find((x) => x.action === "taxcollector");
+  if (c) {
+    const richest = [...others].sort((a, b) => bankTotal(g.players[b]) - bankTotal(g.players[a]))[0];
+    if (richest != null && bankTotal(g.players[richest]) >= 6 && (g.players[richest].bank || []).length >= 2) {
+      removeHand(p, c.id); g.discard.push(c); g.plays--;
+      log(g, `🧾 ${p.name} sends the Tax Collector after ${g.players[richest].name}!`);
+      announce(g, { kind: "taxcollector", actor: i, target: richest, impact: "Keep one bank card — lose the rest!", big: true });
+      g.pend = { type: "taxcollector", src: i, queue: [richest] };
+      step(g); return true;
     }
   }
 

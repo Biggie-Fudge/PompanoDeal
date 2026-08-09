@@ -8,7 +8,7 @@ import { dirname, join } from "path";
 import {
   createGame, viewFor, step, stepOnce, endTurn, advance, botStep, checkWin,
   removeHand, placeProp, draw, log, announce, banner, transfer, endOfTurnAlerts, rentFor, propsIn, isFull, fullColors,
-  bldsIn, payAssets, transferAssets, bankTotal, cardLabel, giveDebtChipIfShort, settleOneDebtChip, SETS, ORDER, ACT,
+  bldsIn, payAssets, transferAssets, bankTotal, cardLabel, giveDebtChipIfShort, settleOneDebtChip, resolveRepossession, resolveTaxCollector, SETS, ORDER, ACT,
 } from "./engine.js";
 import { initTelemetry, record as tRecord, buildReport, isEnabled as tEnabled } from "./telemetry.js";
 import { activeTheme, activeThemeId } from "./themes.js";
@@ -485,6 +485,50 @@ io.on("connection", (socket) => {
       g.pend = { type: "unfairtrade", src: me, queue: [t] };
       stepOnce(g); return;
     }
+    if (action === "goagain") {
+      removeHand(p, cardId); g.discard.push(card);
+      g.plays = 3; draw(g, me, 2);
+      log(g, `🔄 ${p.name} plays Go Again — takes another turn!`);
+      announce(g, { kind: "goagain", actor: me, impact: "Takes another turn!", big: true });
+      return;
+    }
+    if (action === "marketcrash") {
+      const targets = others.filter((o) => ORDER.some((col) => (g.players[o].props[col] || []).some((x) => x.kind === "prop" || x.kind === "wild")));
+      if (!targets.length) return;
+      removeHand(p, cardId); g.discard.push(card); g.plays--;
+      log(g, `📉 ${p.name} plays Market Crash on the whole table!`);
+      announce(g, { kind: "marketcrash", actor: me, impact: "Takes a property from everyone!", big: true });
+      g.pend = { type: "marketcrash", src: me, queue: targets };
+      stepOnce(g); return;
+    }
+    if (action === "toughluck") {
+      const t = payload.target;
+      const cardType = ["property", "money", "action"].includes(payload.cardType) ? payload.cardType : null;
+      if (!validIdx(g, t) || !others.includes(t) || !cardType) return;
+      removeHand(p, cardId); g.discard.push(card); g.plays--;
+      log(g, `😤 ${p.name} calls Tough Luck on ${g.players[t].name} — naming ${cardType}.`);
+      announce(g, { kind: "toughluck", actor: me, target: t, impact: `Grabbing all ${cardType} cards!` });
+      g.pend = { type: "toughluck", src: me, cardType, queue: [t] };
+      stepOnce(g); return;
+    }
+    if (action === "repossession") {
+      const t = payload.target;
+      if (!validIdx(g, t) || !others.includes(t)) return;
+      removeHand(p, cardId); g.discard.push(card); g.plays--;
+      log(g, `🚚 ${p.name} plays Repossession on ${g.players[t].name}!`);
+      announce(g, { kind: "repossession", actor: me, target: t, impact: "Keep one property — lose the rest!", big: true });
+      g.pend = { type: "repossession", src: me, queue: [t] };
+      stepOnce(g); return;
+    }
+    if (action === "taxcollector") {
+      const t = payload.target;
+      if (!validIdx(g, t) || !others.includes(t)) return;
+      removeHand(p, cardId); g.discard.push(card); g.plays--;
+      log(g, `🧾 ${p.name} sends the Tax Collector after ${g.players[t].name}!`);
+      announce(g, { kind: "taxcollector", actor: me, target: t, impact: "Keep one bank card — lose the rest!", big: true });
+      g.pend = { type: "taxcollector", src: me, queue: [t] };
+      stepOnce(g); return;
+    }
     if (action === "forceddebt") {
       const t = payload.target;
       if (!validIdx(g, t) || !others.includes(t)) return;
@@ -619,6 +663,41 @@ io.on("connection", (socket) => {
     log(g, `💸 ${payer.name} pays ${g.players[g.pend.src].name} $${paid}M.`);
     transfer(g, { fromIdx: g.inter.payerIdx, toIdx: g.pend.src, dir: "money", label: `$${paid}M` });
     giveDebtChipIfShort(g, g.inter.payerIdx, g.pend.src, (g.inter.amount || 0) - paid);
+    g.pend.queue.shift(); g.pend.jsn = null; g.inter = null;
+    checkWin(g); stepOnce(g);
+    pushGameViews(room); pumpBots(room);
+    cb?.({ ok: true });
+  });
+
+  // No Mercy: the Repossession target picks the ONE property they keep.
+  socket.on("repoKeep", ({ cardId }, cb) => {
+    const room = rooms.get(socket.data.code);
+    if (!room || !room.game) return;
+    const g = room.game;
+    if (g.inter?.kind !== "repokeep") return;
+    const seat = room.seats[g.inter.payerIdx];
+    if (seat?.sid !== socket.id) return cb?.({ ok: false, error: "Not your choice." });
+    const tp = g.players[g.inter.payerIdx];
+    const owns = ORDER.some((col) => (tp.props[col] || []).some((c) => c.id === cardId && (c.kind === "prop" || c.kind === "wild")));
+    if (!owns) return cb?.({ ok: false, error: "Pick one of your properties." });
+    resolveRepossession(g, g.inter.payerIdx, g.pend.src, cardId);
+    g.pend.queue.shift(); g.pend.jsn = null; g.inter = null;
+    checkWin(g); stepOnce(g);
+    pushGameViews(room); pumpBots(room);
+    cb?.({ ok: true });
+  });
+
+  // No Mercy: the Tax Collector target picks the ONE bank card they keep.
+  socket.on("taxKeep", ({ cardId }, cb) => {
+    const room = rooms.get(socket.data.code);
+    if (!room || !room.game) return;
+    const g = room.game;
+    if (g.inter?.kind !== "taxkeep") return;
+    const seat = room.seats[g.inter.payerIdx];
+    if (seat?.sid !== socket.id) return cb?.({ ok: false, error: "Not your choice." });
+    const tp = g.players[g.inter.payerIdx];
+    if (!(tp.bank || []).some((c) => c.id === cardId)) return cb?.({ ok: false, error: "Pick one of your bank cards." });
+    resolveTaxCollector(g, g.inter.payerIdx, g.pend.src, cardId);
     g.pend.queue.shift(); g.pend.jsn = null; g.inter = null;
     checkWin(g); stepOnce(g);
     pushGameViews(room); pumpBots(room);
