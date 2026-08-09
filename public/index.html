@@ -1253,6 +1253,10 @@ function renderInter(){
     payOverlay(it);
   } else if(it.kind==="debtchip" && it.payerIdx===meIdx){
     debtChipOverlay(it);
+  } else if(it.kind==="repokeep" && it.payerIdx===meIdx){
+    repoKeepOverlay(it);
+  } else if(it.kind==="taxkeep" && it.payerIdx===meIdx){
+    taxKeepOverlay(it);
   } else if(it.kind==="discard" && G.cur===meIdx){
     discardOverlay(it);
   } else {
@@ -1309,6 +1313,27 @@ function debtChipOverlay(it){
     <p class="muted small" style="margin-top:10px;text-align:center">Tap the card to hand over.</p>`);
   setTimeout(()=>{ document.querySelectorAll(".overlay.inter .card").forEach(node=>{ node.onclick=()=>{ socket.emit("settleDebtChip",{cardId:+node.dataset.id},ack); }; }); },0);
 }
+/* No Mercy: Repossession hit you — pick the ONE property to keep. */
+function repoKeepOverlay(it){
+  const my=G.players[G.you];
+  const props=[]; ORDER.forEach(col=>(my.props[col]||[]).forEach(c=>{if(c.kind==="prop"||c.kind==="wild")props.push({c,col});}));
+  showOverlay("inter",`
+    <div class="disp" style="font-size:22px;margin-bottom:2px">🚚 Repossession!</div>
+    <p class="muted small" style="margin-bottom:10px">Pick the <b style="color:var(--gold)">ONE property you keep</b> — the rest get given away.</p>
+    <div class="row" style="gap:10px;padding-top:4px">${props.map(x=>cardHTML(x.c,{small:true,click:true,asColor:x.c.kind==="wild"?x.col:null})).join("")}</div>
+    <p class="muted small" style="margin-top:10px;text-align:center">Tap the property to keep.</p>`);
+  setTimeout(()=>{ document.querySelectorAll(".overlay.inter .card").forEach(node=>{ node.onclick=()=>{ socket.emit("repoKeep",{cardId:+node.dataset.id},ack); }; }); },0);
+}
+/* No Mercy: Tax Collector hit you — pick the ONE bank card to keep. */
+function taxKeepOverlay(it){
+  const my=G.players[G.you];
+  showOverlay("inter",`
+    <div class="disp" style="font-size:22px;margin-bottom:2px">🧾 Tax Collector!</div>
+    <p class="muted small" style="margin-bottom:10px">Pick the <b style="color:var(--gold)">ONE bank card you keep</b> — the rest get given away.</p>
+    <div class="row" style="gap:10px;padding-top:4px">${(my.bank||[]).map(c=>cardHTML(c,{small:true,click:true})).join("")}</div>
+    <p class="muted small" style="margin-top:10px;text-align:center">Tap the card to keep.</p>`);
+  setTimeout(()=>{ document.querySelectorAll(".overlay.inter .card").forEach(node=>{ node.onclick=()=>{ socket.emit("taxKeep",{cardId:+node.dataset.id},ack); }; }); },0);
+}
 function discardOverlay(it){
   const my=G.players[G.you];
   if(!pickerState||pickerState.kind!=="discard") pickerState={kind:"discard",sel:[]};
@@ -1344,6 +1369,11 @@ function openCard(c){
   if(a==="unfairtrade"){ const canPlay=(my.bank||[]).length>0; opts.push({label:canPlay?"Play — swap banks with…":"Need a bank card to play",disabled:!canPlay,fn:()=>{pickerState={kind:"pickPlayer",card:c};renderPicker();}}); }
   if(a==="supersly"){ const cols=ORDER.filter(col=>others.some(o=>(G.players[o].props[col]||[]).length>0||ORDER.some(cc=>(G.players[o].props[cc]||[]).some(x=>x.kind==="wild"&&(x.colors==="all"||(Array.isArray(x.colors)&&x.colors.includes(col))))))); opts.push({label:"Play — sweep a whole color",disabled:!cols.length,fn:()=>{pickerState={kind:"superslyPick",card:c,cols};renderPicker();}}); }
   if(a==="forceddebt"){ const any=others.some(o=>(G.players[o].debtChips||0)>0); opts.push({label:"Play — force someone into debt",disabled:!any,fn:()=>{pickerState={kind:"pickPlayer",card:c};renderPicker();}}); }
+  if(a==="goagain"){ opts.push({label:"Play — take another turn",fn:()=>emitAction(c,{})}); }
+  if(a==="marketcrash"){ const any=others.some(o=>ORDER.some(col=>(G.players[o].props[col]||[]).some(x=>x.kind==="prop"||x.kind==="wild"))); opts.push({label:"Play — take a property from everyone",disabled:!any,fn:()=>emitAction(c,{})}); }
+  if(a==="toughluck"){ opts.push({label:"Play — raid someone's hand",fn:()=>{pickerState={kind:"toughluckPick",card:c,target:null};renderPicker();}}); }
+  if(a==="repossession"){ const any=others.some(o=>ORDER.reduce((s,col)=>s+propsIn(G.players[o],col).length,0)>=2); opts.push({label:"Play — repossess someone's spread",disabled:!any,fn:()=>{pickerState={kind:"pickPlayer",card:c};renderPicker();}}); }
+  if(a==="taxcollector"){ const any=others.some(o=>(G.players[o].bank||[]).length>=2); opts.push({label:"Play — tax someone's bank",disabled:!any,fn:()=>{pickerState={kind:"pickPlayer",card:c};renderPicker();}}); }
   if(a==="shack"){ const elig=ORDER.filter(col=>propsIn(my,col).length>0&&!bldsIn(my,col).some(b=>b.action==="shack")); opts.push({label:"Play — add +$5M rent to a color",disabled:!elig.length,fn:()=>{pickerState={kind:"shackPick",card:c,elig};renderPicker();}}); }
   if(a==="debtcollector") opts.push({label:"Play — pick who pays $5M",fn:()=>{pickerState={kind:"pickPlayer",card:c};renderPicker();}});
   if(a==="slydeal"){ const any=others.some(o=>ORDER.some(col=>!isFull(G.players[o],col)&&propsIn(G.players[o],col).length>0)); opts.push({label:"Play — steal a property",disabled:!any,fn:()=>{pickerState={kind:"slyPick",card:c};renderPicker();}}); }
@@ -1396,10 +1426,26 @@ function renderPicker(){
     window._bankRent=()=>{ socket.emit("playCard",{cardId:card.id,as:"bank"},ack); pickerState=null; render(); };
   }
   else if(ps.kind==="pickPlayer"){
-    const title = ps.card.action==="yoink" ? "Who owes you $10M?" : (ps.card.action==="unfairtrade" ? "Swap banks with whom?" : (ps.card.action==="forceddebt" ? "Force whom into debt?" : "Who owes you $5M?"));
-    const pool = ps.card.action==="forceddebt" ? others.filter(o=>(o.p.debtChips||0)>0) : others;
+    const T={yoink:"Who owes you $10M?",unfairtrade:"Swap banks with whom?",forceddebt:"Force whom into debt?",repossession:"Repossess whose spread?",taxcollector:"Tax whose bank?"};
+    const title = T[ps.card.action] || "Who owes you $5M?";
+    let pool = others;
+    if(ps.card.action==="forceddebt") pool=others.filter(o=>(o.p.debtChips||0)>0);
+    if(ps.card.action==="repossession") pool=others.filter(o=>ORDER.reduce((s,col)=>s+propsIn(o.p,col).length,0)>=2);
+    if(ps.card.action==="taxcollector") pool=others.filter(o=>(o.p.bank||[]).length>=2);
     showOverlay("picker",`<div class="disp" style="font-size:20px;margin-bottom:12px">${title}</div>${pool.map(o=>`<button class="tbtn teal" style="width:100%;text-align:left;margin-bottom:8px" data-t="${o.i}">${o.p.name} · bank $${bankTotal(o.p)}M${ps.card.action==="forceddebt"?` · ⛓️×${o.p.debtChips}`:''}</button>`).join("")}${close}`);
     document.querySelectorAll(".overlay.picker .tbtn[data-t]").forEach(n=>n.onclick=()=>emitAction(ps.card,{target:+n.dataset.t}));
+  }
+  else if(ps.kind==="toughluckPick"){
+    if(ps.target==null){
+      showOverlay("picker",`<div class="disp" style="font-size:20px;margin-bottom:12px">Raid whose hand?</div>${others.map(o=>`<button class="tbtn teal" style="width:100%;text-align:left;margin-bottom:8px" data-t="${o.i}">${o.p.name} · ${o.p.handCount} in hand</button>`).join("")}${close}`);
+      document.querySelectorAll(".overlay.picker .tbtn[data-t]").forEach(n=>n.onclick=()=>{ps.target=+n.dataset.t;renderPicker();});
+    } else {
+      showOverlay("picker",`<div class="disp" style="font-size:20px;margin-bottom:4px">Name a card type</div><p class="muted small" style="margin-bottom:12px">You take ALL of that type from ${G.players[ps.target].name}'s hand — it's a blind call.</p>
+        <button class="tbtn" style="width:100%;margin-bottom:8px;background:var(--teal)" data-ct="property">🏝️ Property cards</button>
+        <button class="tbtn" style="width:100%;margin-bottom:8px;background:var(--gold);color:#5a3d00" data-ct="money">💰 Money cards</button>
+        <button class="tbtn" style="width:100%;margin-bottom:8px;background:var(--coral)" data-ct="action">⚡ Action cards</button>${close}`);
+      document.querySelectorAll(".overlay.picker [data-ct]").forEach(n=>n.onclick=()=>emitAction(ps.card,{target:ps.target,cardType:n.dataset.ct}));
+    }
   }
   else if(ps.kind==="shackPick"){
     showOverlay("picker",`<div class="disp" style="font-size:20px;margin-bottom:12px">Shack on which color?</div>${ps.elig.map(c=>`<button class="tbtn" style="width:100%;text-align:left;margin-bottom:8px;background:${SETS[c].hex}" data-c="${c}">${SETS[c].label} · rent → $${rentFor(G.players[G.you],c)+5}M</button>`).join("")}${close}`);
