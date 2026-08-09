@@ -6,9 +6,9 @@ import { customAlphabet } from "nanoid";
 import { fileURLToPath } from "url";
 import { dirname, join } from "path";
 import {
-  createGame, viewFor, step, endTurn, advance, botStep, checkWin,
+  createGame, viewFor, step, stepOnce, endTurn, advance, botStep, checkWin,
   removeHand, placeProp, draw, log, announce, banner, transfer, endOfTurnAlerts, rentFor, propsIn, isFull, fullColors,
-  bldsIn, payAssets, transferAssets, bankTotal, SETS, ORDER, ACT,
+  bldsIn, payAssets, transferAssets, bankTotal, cardLabel, SETS, ORDER, ACT,
 } from "./engine.js";
 import { initTelemetry, record as tRecord, buildReport, isEnabled as tEnabled } from "./telemetry.js";
 import { activeTheme, activeThemeId } from "./themes.js";
@@ -42,6 +42,7 @@ function roomPublic(room) {
     botLevel: room.botLevel || "medium",
     locked: !!room.password,
     adultMode: !!room.adultMode,
+    ruleset: room.ruleset === "nomercy" ? "nomercy" : "classic",
     seats: room.seats.map((s) => ({ name: s.name, isBot: s.isBot, connected: !!s.sid || s.isBot, ready: s.ready })),
   };
 }
@@ -115,11 +116,30 @@ function pushGameViews(room) {
 }
 
 // Drive bot turns + auto-advance through bot-only pending steps, with small delays
+// How long to pause between individual log-worthy events so humans can follow
+// bot-vs-bot action (payments, steals, JSN counters, and each bot play).
+const STEP_DELAY = 2000;
+
 function pumpBots(room) {
   const g = room.game;
   if (!g || g.winner != null) return;
-  // resolve any pending effect chain first (handles bot JSN / bot payments)
-  if (g.pend && !g.inter) { step(g); pushGameViews(room); }
+  // Only one paced pump should be in flight at a time; clear any pending one so
+  // a human action mid-bot-turn doesn't stack parallel timers.
+  if (room.pumpTimer) { clearTimeout(room.pumpTimer); room.pumpTimer = null; }
+  // Resolve a pending effect chain ONE event at a time, pausing between each so
+  // the log doesn't flood. If a human decision is needed, stop and wait for it.
+  if (g.pend && !g.inter) {
+    const status = stepOnce(g);
+    pushGameViews(room);
+    if (g.winner != null) return;
+    if (status === "more") {
+      // more of the chain remains — schedule the next event after a visible pause
+      room.pumpTimer = setTimeout(() => { if (rooms.has(room.code)) pumpBots(room); }, STEP_DELAY);
+      return;
+    }
+    // status "wait" (human decision) or "done" — fall through
+    if (g.inter) return;
+  }
   if (g.inter || g.winner != null) { pushGameViews(room); return; }
   // skip any genuinely-away human whose turn it now is
   const curPlayer = g.players[g.cur];
@@ -127,17 +147,18 @@ function pumpBots(room) {
     log(g, `⏭️ ${curPlayer.name} is away — turn skipped.`);
     advance(g);
     pushGameViews(room);
-    return pumpBots(room);
+    room.pumpTimer = setTimeout(() => { if (rooms.has(room.code)) pumpBots(room); }, STEP_DELAY);
+    return;
   }
   const cur = g.players[g.cur];
   if (cur.isBot) {
-    setTimeout(() => {
+    room.pumpTimer = setTimeout(() => {
       if (!rooms.has(room.code)) return;
       if (g.winner != null || g.inter) { pushGameViews(room); return; }
       botStep(g);
       pushGameViews(room);
       pumpBots(room);
-    }, 900);
+    }, STEP_DELAY);
   }
 }
 
@@ -270,6 +291,15 @@ io.on("connection", (socket) => {
     cb?.({ ok: true });
   });
 
+  socket.on("setRuleset", ({ ruleset }, cb) => {
+    const room = rooms.get(socket.data.code);
+    if (!room || room.started) return cb?.({ ok: false });
+    if (socket.id !== room.hostSid) return cb?.({ ok: false, error: "Only the host can change this." });
+    room.ruleset = ruleset === "nomercy" ? "nomercy" : "classic";
+    broadcastLobby(room);
+    cb?.({ ok: true });
+  });
+
   socket.on("removeSeat", ({ index }, cb) => {
     const room = rooms.get(socket.data.code);
     if (!room || room.started) return;
@@ -288,7 +318,7 @@ io.on("connection", (socket) => {
     if (!room) return;
     if (socket.id !== room.hostSid) return cb?.({ ok: false, error: "Only the host can start." });
     if (room.seats.length < 2) return cb?.({ ok: false, error: "Need at least 2 players." });
-    room.game = createGame(room.seats.map((s) => ({ name: s.name, isBot: s.isBot, sid: s.sid })), { botLevel: room.botLevel || "medium", adultMode: !!room.adultMode });
+    room.game = createGame(room.seats.map((s) => ({ name: s.name, isBot: s.isBot, sid: s.sid })), { botLevel: room.botLevel || "medium", adultMode: !!room.adultMode, ruleset: room.ruleset || "classic" });
     // map seat sids + tokens onto player order (createGame preserves order)
     room.seats.forEach((s, i) => { room.game.players[i].sid = s.sid; room.game.players[i].token = s.token || null; });
     room.started = true;
@@ -312,7 +342,7 @@ io.on("connection", (socket) => {
     if (socket.id !== room.hostSid) return cb?.({ ok: false, error: "Only the host can start a rematch." });
     if (room.game.winner == null) return cb?.({ ok: false, error: "Finish this game first." });
     if (room.seats.length < 2) return cb?.({ ok: false, error: "Need at least 2 players." });
-    room.game = createGame(room.seats.map((s) => ({ name: s.name, isBot: s.isBot, sid: s.sid })), { botLevel: room.botLevel || "medium", adultMode: !!room.adultMode });
+    room.game = createGame(room.seats.map((s) => ({ name: s.name, isBot: s.isBot, sid: s.sid })), { botLevel: room.botLevel || "medium", adultMode: !!room.adultMode, ruleset: room.ruleset || "classic" });
     room.seats.forEach((s, i) => { room.game.players[i].sid = s.sid; room.game.players[i].token = s.token || null; });
     room.lastWinAnnounced = undefined;
     room.gameStartedAt = Date.now();
@@ -358,7 +388,7 @@ io.on("connection", (socket) => {
     if (!card) return;
 
     if (card.kind === "money") { removeHand(p, cardId); p.bank.push(card); g.plays--; g.lastBank = { seat: me, cardId, plays: g.plays }; log(g, `${p.name} banks $${card.value}M.`); return; }
-    if (card.kind === "prop") { removeHand(p, cardId); placeProp(p, card, g, me); g.plays--; g.lastBank = null; log(g, `${p.name} plays ${card.name}.`); return; }
+    if (card.kind === "prop") { removeHand(p, cardId); placeProp(p, card, g, me); g.plays--; g.lastBank = null; log(g, `${p.name} plays ${cardLabel(card)}.`); return; }
     if (card.kind === "wild") {
       const col = (card.colors === "all" ? ORDER : card.colors).includes(as) ? as : (card.colors === "all" ? "pink" : card.colors[0]);
       removeHand(p, cardId); card.color = col; placeProp(p, card, g, me); g.plays--; g.lastBank = null; log(g, `${p.name} plays a wild as ${SETS[col].label}.`); announce(g, { kind: "wild", actor: me, impact: `Wild → ${SETS[col].label}` }); return;
@@ -380,16 +410,16 @@ io.on("connection", (socket) => {
     const others = g.players.map((_, x) => x).filter((x) => x !== me);
 
     if (action === "passgo") { removeHand(p, cardId); g.discard.push(card); draw(g, me, 2); g.plays--; log(g, `${p.name} plays Pass Go.`); announce(g, { kind: "passgo", actor: me, impact: "Draws 2 cards" }); return; }
-    if (action === "birthday") { removeHand(p, cardId); g.discard.push(card); g.plays--; log(g, `🎂 ${p.name} declares a birthday!`); announce(g, { kind: "birthday", actor: me, impact: "Everyone pays $2M!" }); g.pend = { type: "birthday", src: me, amount: 2, queue: others }; step(g); return; }
+    if (action === "birthday") { removeHand(p, cardId); g.discard.push(card); g.plays--; log(g, `🎂 ${p.name} declares a birthday!`); announce(g, { kind: "birthday", actor: me, impact: "Everyone pays $2M!" }); g.pend = { type: "birthday", src: me, amount: 2, queue: others }; stepOnce(g); return; }
     if (action === "debtcollector") {
       const t = payload.target;
       if (!validIdx(g, t) || !others.includes(t)) return;
-      removeHand(p, cardId); g.discard.push(card); g.plays--; log(g, `${p.name} sends a Debt Collector after ${g.players[t].name}.`); announce(g, { kind: "debtcollector", actor: me, target: t, impact: "$5M please!" }); g.pend = { type: "debt", src: me, amount: 5, queue: [t] }; step(g); return;
+      removeHand(p, cardId); g.discard.push(card); g.plays--; log(g, `${p.name} sends a Debt Collector after ${g.players[t].name}.`); announce(g, { kind: "debtcollector", actor: me, target: t, impact: "$5M please!" }); g.pend = { type: "debt", src: me, amount: 5, queue: [t] }; stepOnce(g); return;
     }
     if (action === "dealbreaker") {
       const { target, color } = payload;
       if (!validIdx(g, target) || !validColor(color) || !others.includes(target) || !isFull(g.players[target], color)) return;
-      removeHand(p, cardId); g.discard.push(card); g.plays--; log(g, `${p.name} plays Deal Breaker on ${g.players[target].name}!`); announce(g, { kind: "dealbreaker", actor: me, target, impact: `Steals the ${SETS[color].label} set!`, big: true }); g.pend = { type: "break", src: me, queue: [target], color }; step(g); return;
+      removeHand(p, cardId); g.discard.push(card); g.plays--; log(g, `${p.name} plays Deal Breaker on ${g.players[target].name}!`); announce(g, { kind: "dealbreaker", actor: me, target, impact: `Steals the ${SETS[color].label} set!`, big: true }); g.pend = { type: "break", src: me, queue: [target], color }; stepOnce(g); return;
     }
     if (action === "slydeal") {
       const { target, color, targetCardId } = payload;
@@ -397,7 +427,7 @@ io.on("connection", (socket) => {
       const tp = g.players[target];
       if (!others.includes(target) || isFull(tp, color)) return;
       if (!propsIn(tp, color).some((c) => c.id === targetCardId)) return;
-      removeHand(p, cardId); g.discard.push(card); g.plays--; log(g, `${p.name} plays Sly Deal on ${tp.name}.`); announce(g, { kind: "slydeal", actor: me, target, impact: "Swipes a property!" }); g.pend = { type: "sly", src: me, queue: [target], fromColor: color, cardId: targetCardId }; step(g); return;
+      removeHand(p, cardId); g.discard.push(card); g.plays--; log(g, `${p.name} plays Sly Deal on ${tp.name}.`); announce(g, { kind: "slydeal", actor: me, target, impact: "Swipes a property!" }); g.pend = { type: "sly", src: me, queue: [target], fromColor: color, cardId: targetCardId }; stepOnce(g); return;
     }
     if (action === "forceddeal") {
       const { target, theirColor, theirId, myColor, myId } = payload;
@@ -406,7 +436,7 @@ io.on("connection", (socket) => {
       if (!others.includes(target) || isFull(tp, theirColor) || isFull(p, myColor)) return;
       if (!propsIn(tp, theirColor).some((c) => c.id === theirId)) return;
       if (!propsIn(p, myColor).some((c) => c.id === myId)) return;
-      removeHand(p, cardId); g.discard.push(card); g.plays--; log(g, `${p.name} plays Forced Deal on ${tp.name}.`); announce(g, { kind: "forceddeal", actor: me, target, impact: "Forces a swap!" }); g.pend = { type: "forced", src: me, queue: [target], theirColor, theirId, myColor, myId }; step(g); return;
+      removeHand(p, cardId); g.discard.push(card); g.plays--; log(g, `${p.name} plays Forced Deal on ${tp.name}.`); announce(g, { kind: "forceddeal", actor: me, target, impact: "Forces a swap!" }); g.pend = { type: "forced", src: me, queue: [target], theirColor, theirId, myColor, myId }; stepOnce(g); return;
     }
     if (action === "house" || action === "hotel") {
       const { color } = payload;
@@ -438,7 +468,7 @@ io.on("connection", (socket) => {
     log(g, `${p.name} charges $${amt}M rent on ${SETS[color].label}${dtrUsed ? ` (×${Math.pow(2, dtrUsed)})` : ""}.`);
     announce(g, { kind: "rent", actor: me, impact: `$${amt}M rent on ${SETS[color].label}${dtrUsed ? " (DOUBLED!)" : ""}` });
     g.pend = { type: "rent", src: me, amount: amt, queue };
-    step(g);
+    stepOnce(g);
   }));
 
   socket.on("moveWild", withTurn((room, g, me, { cardId, fromColor, toColor }) => {
@@ -499,7 +529,7 @@ io.on("connection", (socket) => {
       g.pend.jsn.done = true;
     }
     g.inter = null;
-    step(g); checkWin(g);
+    stepOnce(g); checkWin(g);
     pushGameViews(room); pumpBots(room);
     cb?.({ ok: true });
   });
@@ -522,7 +552,7 @@ io.on("connection", (socket) => {
     log(g, `💸 ${payer.name} pays ${g.players[g.pend.src].name} $${paid}M.`);
     transfer(g, { fromIdx: g.inter.payerIdx, toIdx: g.pend.src, dir: "money", label: `$${paid}M` });
     g.pend.queue.shift(); g.pend.jsn = null; g.inter = null;
-    checkWin(g); step(g);
+    checkWin(g); stepOnce(g);
     pushGameViews(room); pumpBots(room);
     cb?.({ ok: true });
   });

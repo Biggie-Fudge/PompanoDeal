@@ -26,7 +26,21 @@ export const ACT = {
   house:         { name: "House",            desc: "Add to a complete set. +$3M rent.", v: 3 },
   hotel:         { name: "Hotel",            desc: "Add to a set with a house. +$4M rent.", v: 4 },
   doublerent:    { name: "Double The Rent",  desc: "Play with a Rent card to double it.", v: 1 },
+  // ----- No Mercy action cards (ruleset: "nomercy") -----
+  supersly:      { name: "Super Sly Deal",   desc: "Steal every property of one color from all players.", v: 3, nm: true },
+  forceddebt:    { name: "Forced Debt",      desc: "Take a player's debt chip; they owe you a card next turn.", v: 3, nm: true },
+  goagain:       { name: "Go Again",         desc: "Play last; immediately take another turn.", v: 1, nm: true },
+  heist:         { name: "Heist",            desc: "Take one Bank card of your choice from every player.", v: 3, nm: true },
+  marketcrash:   { name: "Market Crash",     desc: "Take one property of your choice from every player.", v: 3, nm: true },
+  passgogogo:    { name: "Pass Go, Go, Go!", desc: "Draw until you have 7 cards in hand.", v: 1, nm: true },
+  repossession:  { name: "Repossession",     desc: "Target keeps 1 property, gives the rest away.", v: 3, nm: true },
+  shack:         { name: "Shack",            desc: "Add to any property. +$5M rent. One per set.", v: 2, nm: true },
+  taxcollector:  { name: "Tax Collector",    desc: "Target keeps 1 Bank card, gives the rest away.", v: 3, nm: true },
+  toughluck:     { name: "Tough Luck",       desc: "Take all cards of one type from a player's hand.", v: 3, nm: true },
+  unfairtrade:   { name: "Unfair Trade",     desc: "Swap your entire Bank with a player's Bank.", v: 2, nm: true },
+  yoink:         { name: "Yoink!",           desc: "One player owes you $10M.", v: 3, nm: true },
 };
+
 
 export const BOT_NAMES = ["Bot Biggie Fudge", "Bot Cheeto", "Bot Smitty", "Bot Nips", "Bot Lil' Dawg", "Bot Hambino", "Bot Slushy", "Bot Dulce", "Bot Ramirez", "Bot Nantucky", "Bot Makawish", "Bot Travis", "Bot Alissa"];
 
@@ -86,7 +100,8 @@ export function shuffle(a) {
   return r;
 }
 
-export function buildDeck() {
+export function buildDeck(ruleset = "classic") {
+  const nm = ruleset === "nomercy";
   const d = [];
   [[1, 6], [2, 5], [3, 3], [4, 3], [5, 2], [10, 1]].forEach(([v, n]) => {
     for (let i = 0; i < n; i++) d.push({ id: nid(), kind: "money", value: v });
@@ -102,14 +117,27 @@ export function buildDeck() {
     for (let i = 0; i < n; i++) d.push({ id: nid(), kind: "wild", colors: cols, value: v, color: cols[0] });
   });
   for (let i = 0; i < 2; i++) d.push({ id: nid(), kind: "wild", colors: "all", value: 0, color: null });
-  [["dealbreaker", 2], ["justsayno", 3], ["slydeal", 3], ["forceddeal", 4], ["debtcollector", 3],
-   ["birthday", 3], ["passgo", 10], ["house", 3], ["hotel", 3], ["doublerent", 2]].forEach(([a, n]) => {
+
+  // Action-card multiset differs by ruleset.
+  const actions = nm
+    ? [ // No Mercy: nastier cards, Shack instead of house/hotel, no birthday/passgo/plain-slydeal
+        ["dealbreaker", 3], ["justsayno", 5], ["supersly", 3], ["forceddebt", 3], ["goagain", 3],
+        ["heist", 3], ["marketcrash", 3], ["passgogogo", 4], ["repossession", 2], ["shack", 3],
+        ["taxcollector", 2], ["toughluck", 3], ["unfairtrade", 2], ["yoink", 3], ["doublerent", 3],
+      ]
+    : [ // Classic
+        ["dealbreaker", 2], ["justsayno", 3], ["slydeal", 3], ["forceddeal", 4], ["debtcollector", 3],
+        ["birthday", 3], ["passgo", 10], ["house", 3], ["hotel", 3], ["doublerent", 2],
+      ];
+  actions.forEach(([a, n]) => {
     for (let i = 0; i < n; i++) d.push({ id: nid(), kind: "action", action: a, value: ACT[a].v });
   });
+
+  // Rent cards: same color-pair rents both rulesets; No Mercy adds extra any-color rents.
   [["pink", "orange"], ["red", "yellow"], ["green", "darkblue"], ["brown", "lightblue"], ["transit", "utility"]].forEach((cols) => {
     for (let i = 0; i < 2; i++) d.push({ id: nid(), kind: "rent", colors: cols, value: 1 });
   });
-  for (let i = 0; i < 3; i++) d.push({ id: nid(), kind: "rent", colors: "all", value: 3 });
+  for (let i = 0; i < (nm ? 3 : 3); i++) d.push({ id: nid(), kind: "rent", colors: "all", value: 3 });
   return shuffle(d);
 }
 
@@ -795,9 +823,13 @@ export function createGame(seats, opts = {}) {
   }));
   // Randomize who goes first (previously always the game creator / seat 0).
   const firstPlayer = Math.floor(Math.random() * players.length);
-  const g = { players, deck: buildDeck(), discard: [], cur: firstPlayer, plays: 3, log: [], pend: null, inter: null, winner: null,
+  const ruleset = opts.ruleset === "nomercy" ? "nomercy" : "classic";
+  const g = { players, deck: buildDeck(ruleset), discard: [], cur: firstPlayer, plays: 3, log: [], pend: null, inter: null, winner: null,
+    ruleset,
     botLevel: ["easy", "medium", "hard"].includes(opts.botLevel) ? opts.botLevel : "medium",
     adultMode: !!opts.adultMode };
+  // No Mercy: each player starts with 3 debt chips they can be forced to hand out.
+  if (ruleset === "nomercy") players.forEach((p) => { p.debtChips = 3; p.owedChips = []; });
   g.totalCards = g.deck.length;
   players.forEach((_, i) => draw(g, i, 5));
   draw(g, firstPlayer, 2); // starting player draws their opening 2 cards
@@ -825,6 +857,7 @@ export function viewFor(g, playerIdx) {
     transfer: g.transfer || null,
     winReplay: g.winReplay || null,
     adultMode: !!g.adultMode,
+    ruleset: g.ruleset || "classic",
     winner: g.winner,
     inter: g.inter,
     pend: g.pend ? { type: g.pend.type, src: g.pend.src, amount: g.pend.amount || 0, target: g.pend.queue?.[0] } : null,
@@ -833,6 +866,8 @@ export function viewFor(g, playerIdx) {
       name: p.name, isBot: p.isBot, connected: p.connected,
       handCount: p.hand.length,
       bank: p.bank, props: p.props,
+      debtChips: p.debtChips != null ? p.debtChips : null,
+      owedChips: p.owedChips ? p.owedChips.length : 0,
       hand: i === playerIdx ? p.hand : undefined,
     })),
   };
