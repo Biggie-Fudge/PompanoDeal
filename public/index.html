@@ -198,7 +198,31 @@ const SETS = {
   utility:{label:"Utility",size:2,rent:[1,2],hex:"#9cab3c"},
 };
 const ORDER=["brown","lightblue","pink","orange","red","yellow","green","darkblue","transit","utility"];
-const ACT={dealbreaker:{name:"Deal Breaker",v:5},justsayno:{name:"Just Say No",v:4},slydeal:{name:"Sly Deal",v:3},forceddeal:{name:"Forced Deal",v:3},debtcollector:{name:"Debt Collector",v:3},birthday:{name:"It's My Birthday",v:2},passgo:{name:"Pass Go",v:1},house:{name:"House",v:3},hotel:{name:"Hotel",v:4},doublerent:{name:"Double The Rent",v:1},supersly:{name:"Super Sly Deal",v:3},forceddebt:{name:"Forced Debt",v:3},goagain:{name:"Go Again",v:1},heist:{name:"Heist",v:3},marketcrash:{name:"Market Crash",v:3},passgogogo:{name:"Pass Go, Go, Go!",v:1},repossession:{name:"Repossession",v:3},shack:{name:"Shack",v:2},taxcollector:{name:"Tax Collector",v:3},toughluck:{name:"Tough Luck",v:3},unfairtrade:{name:"Unfair Trade",v:2},yoink:{name:"Yoink!",v:3}};
+const ACT={
+  dealbreaker:{name:"Deal Breaker",v:5,desc:"Steal a complete set from any player.",how:"Play it, then pick an opponent's COMPLETE set (with any buildings). It becomes yours. The best comeback card in the game — save it for a set that wins you the game or cripples the leader."},
+  justsayno:{name:"Just Say No",v:4,desc:"Cancel an action played against you.",how:"You can play this even when it's NOT your turn. When someone targets you (rent, a steal, Debt Collector, etc.), play Just Say No to cancel it. Someone can Just Say No your Just Say No — last one played wins."},
+  slydeal:{name:"Sly Deal",v:3,desc:"Steal one property (not from a complete set).",how:"Play it, then take one single property from an opponent. You can't take from a COMPLETE set — use Deal Breaker for that."},
+  forceddeal:{name:"Forced Deal",v:3,desc:"Swap a property with another player.",how:"Play it, then trade one of your properties for one of theirs. Great for stealing the exact card you need while dumping one you don't."},
+  debtcollector:{name:"Debt Collector",v:3,desc:"One player pays you $5M.",how:"Pick one opponent — they owe you $5M, paid from their bank and/or properties. No change is given."},
+  birthday:{name:"It's My Birthday",v:2,desc:"All players pay you $2M.",how:"Everyone else pays you $2M each. A reliable way to build your bank fast."},
+  passgo:{name:"Pass Go",v:1,desc:"Draw 2 extra cards.",how:"Play it to immediately draw 2 more cards. Doesn't use up a property/action play in most house rules — pure card advantage."},
+  house:{name:"House",v:3,desc:"Add to a complete set. +$3M rent.",how:"Place on one of YOUR complete sets to raise its rent by $3M. Only on completed sets."},
+  hotel:{name:"Hotel",v:4,desc:"Add to a set that has a house. +$4M rent.",how:"Add on top of a House for another +$4M rent. The set must already have a House."},
+  doublerent:{name:"Double The Rent",v:1,desc:"Play with a Rent card to double it.",how:"Play alongside a Rent card (uses an extra play) to charge DOUBLE. Devastating on a big set."},
+  // ----- No Mercy cards: richer tutorial text -----
+  supersly:{name:"Super Sly Deal",v:3,desc:"Steal EVERY property of one color from ALL players.",how:"NO MERCY. Choose a color — you take that color's properties from EVERY opponent, including COMPLETE sets and any wilds that match the color. Can instantly win you a set or wreck the whole table."},
+  forceddebt:{name:"Forced Debt",v:3,desc:"Take a player's debt chip; they owe you a card next turn.",how:"NO MERCY. Choose an opponent and take one of their debt chips. On their next turn, before they play, they must hand YOU one card of their choice from their hand."},
+  goagain:{name:"Go Again",v:1,desc:"Play last, then take another full turn.",how:"NO MERCY. Play this as the LAST card of your turn — you immediately take another full turn (draw + up to 3 plays). Chain them for huge turns."},
+  heist:{name:"Heist",v:3,desc:"Take one bank card of your choice from EVERY player.",how:"NO MERCY. From each opponent's bank, you pick and steal one money/action card. Players with an empty bank give nothing. Drains everyone's cash at once."},
+  marketcrash:{name:"Market Crash",v:3,desc:"Take one property of your choice from EVERY player.",how:"NO MERCY. Take one property from each opponent — your pick, and it CAN be pulled from a complete set. Hits the whole table."},
+  passgogogo:{name:"Pass Go, Go, Go!",v:1,desc:"Draw until you have 7 cards in hand.",how:"NO MERCY. Draw cards until your hand has 7. A massive refill when you're running low."},
+  repossession:{name:"Repossession",v:3,desc:"Target keeps 1 property, gives the rest away.",how:"NO MERCY. Choose an opponent — they keep ONE property of their choice and must give away ALL the rest (they choose who gets what). Can dismantle the leader."},
+  shack:{name:"Shack",v:2,desc:"Add to any property. +$5M rent. One per set.",how:"NO MERCY. Place on any one of your properties (doesn't need to be a full set) to add +$5M to its rent. Only one Shack per set."},
+  taxcollector:{name:"Tax Collector",v:3,desc:"Target keeps 1 bank card, gives the rest away.",how:"NO MERCY. Choose an opponent — they keep ONE bank card and must give the rest away (they choose recipients). Cripples a cash hoarder."},
+  toughluck:{name:"Tough Luck",v:3,desc:"Take all cards of one type from a player's HAND.",how:"NO MERCY. Choose an opponent and a type (property, money, or action). You take ALL cards of that type from their HAND into yours. Hits their hidden hand, not their table."},
+  unfairtrade:{name:"Unfair Trade",v:2,desc:"Swap your entire bank with a player's bank.",how:"NO MERCY. Swap your WHOLE bank with an opponent's whole bank. Best when your bank is nearly empty and theirs is loaded. You need at least one bank card to play it."},
+  yoink:{name:"Yoink!",v:3,desc:"One player owes you $10M.",how:"NO MERCY. Pick one opponent — they owe you $10M (like Debt Collector, but double). No change given."},
+};
 const EMOJI={dealbreaker:"💥",justsayno:"🚫",slydeal:"🕶️",forceddeal:"🔁",debtcollector:"💰",birthday:"🎂",passgo:"🎲",house:"🏠",hotel:"🏨",doublerent:"✖️2",supersly:"🕶️",forceddebt:"⛓️",goagain:"🔄",heist:"🧨",marketcrash:"📉",passgogogo:"🎲",repossession:"🚚",shack:"🛖",taxcollector:"🧾",toughluck:"😤",unfairtrade:"🔀",yoink:"🫳"};
 
 const propsIn=(p,c)=>(p.props[c]||[]).filter(x=>x.kind==="prop"||x.kind==="wild");
@@ -208,7 +232,7 @@ const fullColors=p=>ORDER.filter(c=>isFull(p,c));
 // Count "true" wilds (the any-color multi-wilds) a player currently has on the table.
 const trueWilds=p=>{let n=0;ORDER.forEach(c=>(p.props[c]||[]).forEach(x=>{if(x.kind==="wild"&&x.colors==="all")n++;}));return n;};
 const bankTotal=p=>(p.bank||[]).reduce((s,c)=>s+c.value,0);
-function rentFor(p,c){const n=Math.min(propsIn(p,c).length,SETS[c].size);if(!n)return 0;let r=SETS[c].rent[n-1];bldsIn(p,c).forEach(b=>r+=b.action==="house"?3:4);return r;}
+function rentFor(p,c){const n=Math.min(propsIn(p,c).length,SETS[c].size);if(!n)return 0;let r=SETS[c].rent[n-1];bldsIn(p,c).forEach(b=>r+=b.action==="house"?3:(b.action==="hotel"?4:(b.action==="shack"?5:0)));return r;}
 function cardLabel(c){if(!c)return"card";if(c.kind==="money")return"$"+c.value+"M";if(c.kind==="prop")return c.name;if(c.kind==="wild")return c.colors==="all"?"Multi Wild":"Wild";if(c.kind==="rent")return c.colors==="all"?"Wild Rent":"Rent";return (ACT[c.action]&&ACT[c.action].name)||c.action||"Action";}
 
 /* ============ beach-tycoon mascot (original SVG) ============ */
@@ -979,7 +1003,8 @@ function cardHTML(c,opts={}){
       <div style="flex:1;display:flex;align-items:center;justify-content:center;font-family:var(--disp);color:var(--coral);font-size:${small?15:19}px;text-shadow:1px 2px 0 rgba(0,0,0,.18)">RENT!</div>
       ${coin(c.value,small)}</div>`;
   } else {
-    inner=`<div style="display:flex;flex-direction:column;height:100%">
+    inner=`<div style="display:flex;flex-direction:column;height:100%;position:relative">
+      <div class="card-info-badge" data-info="${c.action}" title="How to use this card" style="position:absolute;top:${small?2:3}px;right:${small?2:3}px;z-index:5;width:${small?14:17}px;height:${small?14:17}px;border-radius:50%;background:rgba(255,255,255,.9);color:var(--coral);border:1.5px solid var(--coral);font-weight:800;font-size:${small?9:11}px;line-height:${small?11:14}px;text-align:center;cursor:help;box-shadow:0 1px 2px rgba(0,0,0,.3)">ⓘ</div>
       <div style="color:#fff;text-align:center;font-family:var(--disp);padding:2px 0;background:var(--coral);border-radius:11px 11px 0 0;font-size:${small?9:11}px;border-bottom:3px solid var(--outline);text-shadow:0 1px 0 rgba(0,0,0,.3)">ACTION!</div>
       <div style="text-align:center;font-size:${small?18:26}px;line-height:1.4">${EMOJI[c.action]||"🎴"}</div>
       <div style="flex:1;display:flex;align-items:flex-start;justify-content:center;text-align:center;font-weight:700;padding:0 4px;line-height:1.05;font-size:${small?8.5:10.5}px;color:#37424d">${(ACT[c.action]&&ACT[c.action].name)||c.action||"Action"}</div>
@@ -991,7 +1016,7 @@ function cardHTML(c,opts={}){
 function setChips(p){
   return ORDER.filter(c=>(p.props[c]||[]).length>0).map(c=>{
     const n=propsIn(p,c).length,full=isFull(p,c),blds=bldsIn(p,c);
-    return `<span class="chip" style="background:${SETS[c].hex};${full?'outline:2.5px solid var(--gold)':''}">${SETS[c].label} ${n}/${SETS[c].size}${full?" ★":""}${blds.map(b=>b.action==="house"?" 🏠":" 🏨").join("")}</span>`;
+    return `<span class="chip" style="background:${SETS[c].hex};${full?'outline:2.5px solid var(--gold)':''}">${SETS[c].label} ${n}/${SETS[c].size}${full?" ★":""}${blds.map(b=>b.action==="house"?" 🏠":(b.action==="hotel"?" 🏨":" 🛖")).join("")}</span>`;
   }).join(" ");
 }
 
@@ -1059,7 +1084,7 @@ function renderGame(){
     <div class="opp-grid" style="display:grid;gap:8px;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));margin-bottom:10px">
       ${others.map(({p,i})=>`
         <div data-seat="${i}" style="background:var(--panel);border:2.5px solid var(--pborder);border-radius:18px;box-shadow:0 4px 0 rgba(0,0,0,.3);padding:12px;${i===G.cur?'outline:2.5px solid var(--gold)':''}">
-          <div class="row" style="justify-content:space-between"><span style="font-weight:700">${p.isBot?"🤖":"🧑"} ${p.name}${(!p.isBot&&!p.connected)?' <span class="muted small">(away)</span>':''}${trueWilds(p)>0?` <span title="Has a wild property in play" style="font-size:11px;padding:1px 7px;border-radius:99px;background:linear-gradient(90deg,#ff5d52,#ffd84d,#00A19B,#3a63d8);color:#fff;font-weight:700;border:1.5px solid #fff;vertical-align:middle">🌈 WILD${trueWilds(p)>1?` ×${trueWilds(p)}`:''}</span>`:''}</span><span class="gold small" style="font-weight:700">$${bankTotal(p)}M</span></div>
+          <div class="row" style="justify-content:space-between"><span style="font-weight:700">${p.isBot?"🤖":"🧑"} ${p.name}${(!p.isBot&&!p.connected)?' <span class="muted small">(away)</span>':''}${trueWilds(p)>0?` <span title="Has a wild property in play" style="font-size:11px;padding:1px 7px;border-radius:99px;background:linear-gradient(90deg,#ff5d52,#ffd84d,#00A19B,#3a63d8);color:#fff;font-weight:700;border:1.5px solid #fff;vertical-align:middle">🌈 WILD${trueWilds(p)>1?` ×${trueWilds(p)}`:''}</span>`:''}${G.ruleset==="nomercy"&&p.debtChips!=null?` <span class="muted small" title="Debt chips remaining">⛓️×${p.debtChips}</span>`:''}${G.ruleset==="nomercy"&&p.owedChips>0?` <span style="font-size:10px;padding:1px 7px;border-radius:99px;background:var(--coral);color:#fff;font-weight:800;vertical-align:middle">IN DEBT</span>`:''}</span><span class="gold small" style="font-weight:700">$${bankTotal(p)}M</span></div>
           <div class="muted small" style="margin:3px 0 6px">${p.handCount} in hand · ${fullColors(p).length}/3 sets</div>
           <div class="row" style="gap:5px">${setChips(p)||'<span class="muted small">no sets yet</span>'}</div>
         </div>`).join("")}
@@ -1069,7 +1094,7 @@ function renderGame(){
 
     <div class="panel" data-seat="${meIdx}" style="border:3px solid rgba(0,161,155,.55)">
       <div class="row" style="justify-content:space-between;margin-bottom:8px;flex-wrap:wrap;gap:8px">
-        <span style="font-weight:700">🧑 ${my.name} <span class="gold small">bank $${bankTotal(my)}M</span> <span class="muted small">· ${fullColors(my).length}/3 sets</span>${trueWilds(my)>0?` <span title="You have a wild property in play" style="font-size:11px;padding:1px 7px;border-radius:99px;background:linear-gradient(90deg,#ff5d52,#ffd84d,#00A19B,#3a63d8);color:#fff;font-weight:700;border:1.5px solid #fff;vertical-align:middle">🌈 WILD${trueWilds(my)>1?` ×${trueWilds(my)}`:''}</span>`:''}${G.cur===meIdx?`<span class="row" style="display:inline-flex;gap:4px;margin-left:8px;vertical-align:middle">${[0,1,2].map(n=>`<span style="width:14px;height:14px;border-radius:50%;background:${n<G.plays?'radial-gradient(circle at 35% 30%,#ffe98f,var(--gold))':'#1c474d'};border:2px solid ${n<G.plays?'var(--goldd)':'#143337'}"></span>`).join("")}</span><span class="muted small" style="margin-left:5px">${G.plays} ${G.plays===1?'play':'plays'} left</span>`:''}</span>
+        <span style="font-weight:700">🧑 ${my.name} <span class="gold small">bank $${bankTotal(my)}M</span> <span class="muted small">· ${fullColors(my).length}/3 sets</span>${trueWilds(my)>0?` <span title="You have a wild property in play" style="font-size:11px;padding:1px 7px;border-radius:99px;background:linear-gradient(90deg,#ff5d52,#ffd84d,#00A19B,#3a63d8);color:#fff;font-weight:700;border:1.5px solid #fff;vertical-align:middle">🌈 WILD${trueWilds(my)>1?` ×${trueWilds(my)}`:''}</span>`:''}${G.ruleset==="nomercy"&&my.debtChips!=null?` <span class="muted small" title="Your debt chips">⛓️×${my.debtChips}</span>`:''}${G.ruleset==="nomercy"&&my.owedChips>0?` <span style="font-size:10px;padding:1px 7px;border-radius:99px;background:var(--coral);color:#fff;font-weight:800;vertical-align:middle">IN DEBT</span>`:''}${G.cur===meIdx?`<span class="row" style="display:inline-flex;gap:4px;margin-left:8px;vertical-align:middle">${[0,1,2].map(n=>`<span style="width:14px;height:14px;border-radius:50%;background:${n<G.plays?'radial-gradient(circle at 35% 30%,#ffe98f,var(--gold))':'#1c474d'};border:2px solid ${n<G.plays?'var(--goldd)':'#143337'}"></span>`).join("")}</span><span class="muted small" style="margin-left:5px">${G.plays} ${G.plays===1?'play':'plays'} left</span>`:''}</span>
         <div class="row" style="gap:6px">
           ${G.canUndoBank?`<button class="tbtn slate" style="border:2px solid var(--gold)" onclick="window._undoBank()" title="Take that card back">↩️ Undo bank</button>`:''}
           ${G.cur===meIdx?`<button class="tbtn ${G.plays===0?'coral':'slate'}" ${myTurn?'':'disabled'} onclick="window._end()">End turn${my.handCount>7?` (discard ${my.handCount-7})`:''}</button>`:''}
@@ -1089,7 +1114,7 @@ function renderGame(){
           const ordered=[...setProps, ...bldCards, ...extraProps];
           return `
           <div style="border:${full?'2px solid var(--gold)':'2px solid transparent'};border-radius:12px;padding:${full?'4px':'0'}">
-            <div class="chip" style="background:${SETS[c].hex};display:inline-block;margin-bottom:6px">${SETS[c].label} ${propsIn(my,c).length}/${setSize}${full?" ★":""}${bldCards.map(b=>b.action==="house"?" 🏠":" 🏨").join("")}</div>
+            <div class="chip" style="background:${SETS[c].hex};display:inline-block;margin-bottom:6px">${SETS[c].label} ${propsIn(my,c).length}/${setSize}${full?" ★":""}${bldCards.map(b=>b.action==="house"?" 🏠":(b.action==="hotel"?" 🏨":" 🛖")).join("")}</div>
             <div class="row" style="gap:6px">${ordered.map((card,idx)=>{
               const isOverflow = idx >= setSize + bldCards.length;
               return `<span style="${isOverflow?'opacity:.85;margin-left:8px':''}">${cardHTML(card,{small:true,asColor:card.kind==="wild"?c:null,click:myTurn&&card.kind==="wild"})}</span>`;
@@ -1142,8 +1167,44 @@ function renderGame(){
     });
   }
 
+  // Wire the ⓘ "how to use" badges on every action card (hand, table, overlays).
+  // Stop propagation so tapping ⓘ explains the card instead of playing it.
+  el.querySelectorAll(".card-info-badge").forEach(badge=>{
+    const act=badge.dataset.info;
+    const trigger=(ev)=>{ ev.stopPropagation(); ev.preventDefault(); showCardHelp(act); };
+    badge.onclick=trigger;
+    // desktop hover convenience
+    badge.onmouseenter=()=>{ badge.style.background="var(--coral)"; badge.style.color="#fff"; };
+    badge.onmouseleave=()=>{ badge.style.background="rgba(255,255,255,.9)"; badge.style.color="var(--coral)"; };
+  });
+
   renderInter();
   renderPicker();
+}
+
+/* ---- "How to use this card" tutorial popup (triggered by the ⓘ badge) ---- */
+function showCardHelp(action){
+  const a=ACT[action];
+  if(!a) return;
+  document.querySelectorAll(".overlay.cardhelp").forEach(n=>n.remove());
+  const isNM = /NO MERCY/.test(a.how||"");
+  const d=document.createElement("div");
+  d.className="overlay cardhelp";
+  d.style.cssText="position:fixed;inset:0;z-index:130;display:flex;align-items:center;justify-content:center;padding:20px;background:rgba(4,16,15,.72)";
+  d.innerHTML=`
+    <div style="max-width:360px;width:100%;background:linear-gradient(180deg,#0e363d,#0a2a30);border:3px solid ${isNM?'var(--coral)':'var(--gold)'};border-radius:20px;padding:20px;box-shadow:0 12px 40px rgba(0,0,0,.6);text-align:center">
+      <div style="font-size:40px;line-height:1;margin-bottom:6px">${EMOJI[action]||"🎴"}</div>
+      <div class="disp" style="font-size:24px;color:#fff;margin-bottom:2px">${a.name}</div>
+      ${isNM?`<div style="display:inline-block;font-size:10px;letter-spacing:2px;font-weight:800;color:#fff;background:var(--coral);padding:2px 9px;border-radius:99px;margin-bottom:10px">💀 NO MERCY</div>`:`<div style="font-size:11px;color:var(--gold);font-weight:700;margin-bottom:10px">Worth $${a.v}M in the bank</div>`}
+      <div style="color:#cfe3e0;font-weight:700;font-size:14px;margin-bottom:10px">${a.desc||""}</div>
+      <div style="text-align:left;background:rgba(0,0,0,.25);border-radius:12px;padding:12px 14px;color:#e8f2f0;font-size:13px;line-height:1.5">
+        <div style="font-weight:800;color:var(--gold);font-size:11px;letter-spacing:1px;margin-bottom:4px">HOW TO USE</div>
+        ${(a.how||a.desc||"").replace(/^NO MERCY\.\s*/,"")}
+      </div>
+      <button class="tbtn teal disp" style="width:100%;margin-top:14px;font-size:16px" onclick="this.closest('.overlay.cardhelp').remove()">Got it</button>
+    </div>`;
+  d.onclick=(ev)=>{ if(ev.target===d) d.remove(); };
+  document.body.appendChild(d);
 }
 
 /* ---- interaction overlays from server (jsn / pay / discard / gameover) ---- */
@@ -1190,6 +1251,8 @@ function renderInter(){
     window._jsnLet=()=>{ const m=document.getElementById("jsnMain"), c=document.getElementById("jsnConfirm"); if(m&&c){ m.style.display="none"; c.style.display="block"; } };
   } else if(it.kind==="pay" && it.payerIdx===meIdx){
     payOverlay(it);
+  } else if(it.kind==="debtchip" && it.payerIdx===meIdx){
+    debtChipOverlay(it);
   } else if(it.kind==="discard" && G.cur===meIdx){
     discardOverlay(it);
   } else {
@@ -1234,6 +1297,18 @@ function payOverlay(it){
   setTimeout(()=>{ document.querySelectorAll(".overlay.inter .card").forEach(node=>{ node.onclick=()=>{ const id=+node.dataset.id; const i=sel.indexOf(id); if(i>=0)sel.splice(i,1); else sel.push(id); renderInter(); }; }); },0);
   window._pay=()=>{ socket.emit("payDebt",{cardIds:sel},(r)=>{ if(r&&r.ok){pickerState=null;} else ack(r); }); };
 }
+/* No Mercy: pay off a debt chip at turn start — give the creditor ONE hand card. */
+function debtChipOverlay(it){
+  const my=G.players[G.you];
+  const creditor=G.players[it.to];
+  showOverlay("inter",`
+    <div class="disp" style="font-size:22px;margin-bottom:2px">⛓️ Debt chip due</div>
+    <p class="muted small" style="margin-bottom:2px">You owe <b style="color:var(--gold)">${creditor?creditor.name:"a player"}</b> one card from your hand${it.remaining>1?` (${it.remaining} chips to settle)`:''}.</p>
+    <p class="muted small" style="margin-bottom:10px">Money & actions go to their bank; properties join their collection. Uses one of your plays.</p>
+    <div class="row" style="gap:10px;padding-top:4px">${(my.hand||[]).map(c=>cardHTML(c,{small:true,click:true})).join("")}</div>
+    <p class="muted small" style="margin-top:10px;text-align:center">Tap the card to hand over.</p>`);
+  setTimeout(()=>{ document.querySelectorAll(".overlay.inter .card").forEach(node=>{ node.onclick=()=>{ socket.emit("settleDebtChip",{cardId:+node.dataset.id},ack); }; }); },0);
+}
 function discardOverlay(it){
   const my=G.players[G.you];
   if(!pickerState||pickerState.kind!=="discard") pickerState={kind:"discard",sel:[]};
@@ -1262,7 +1337,14 @@ function openCard(c){
   const a=c.action, my=G.players[G.you], others=G.players.map((p,i)=>i).filter(i=>i!==G.you);
   const opts=[];
   if(a==="passgo") opts.push({label:"Play — draw 2",fn:()=>emitAction(c,{})});
+  if(a==="passgogogo") opts.push({label:"Play — draw up to 7",fn:()=>emitAction(c,{})});
   if(a==="birthday") opts.push({label:"Play — everyone pays $2M",fn:()=>emitAction(c,{})});
+  if(a==="yoink") opts.push({label:"Play — pick who owes $10M",fn:()=>{pickerState={kind:"pickPlayer",card:c};renderPicker();}});
+  if(a==="heist"){ const any=others.some(o=>(G.players[o].bank||[]).length>0); opts.push({label:"Play — rob every bank",disabled:!any,fn:()=>emitAction(c,{})}); }
+  if(a==="unfairtrade"){ const canPlay=(my.bank||[]).length>0; opts.push({label:canPlay?"Play — swap banks with…":"Need a bank card to play",disabled:!canPlay,fn:()=>{pickerState={kind:"pickPlayer",card:c};renderPicker();}}); }
+  if(a==="supersly"){ const cols=ORDER.filter(col=>others.some(o=>(G.players[o].props[col]||[]).length>0||ORDER.some(cc=>(G.players[o].props[cc]||[]).some(x=>x.kind==="wild"&&(x.colors==="all"||(Array.isArray(x.colors)&&x.colors.includes(col))))))); opts.push({label:"Play — sweep a whole color",disabled:!cols.length,fn:()=>{pickerState={kind:"superslyPick",card:c,cols};renderPicker();}}); }
+  if(a==="forceddebt"){ const any=others.some(o=>(G.players[o].debtChips||0)>0); opts.push({label:"Play — force someone into debt",disabled:!any,fn:()=>{pickerState={kind:"pickPlayer",card:c};renderPicker();}}); }
+  if(a==="shack"){ const elig=ORDER.filter(col=>propsIn(my,col).length>0&&!bldsIn(my,col).some(b=>b.action==="shack")); opts.push({label:"Play — add +$5M rent to a color",disabled:!elig.length,fn:()=>{pickerState={kind:"shackPick",card:c,elig};renderPicker();}}); }
   if(a==="debtcollector") opts.push({label:"Play — pick who pays $5M",fn:()=>{pickerState={kind:"pickPlayer",card:c};renderPicker();}});
   if(a==="slydeal"){ const any=others.some(o=>ORDER.some(col=>!isFull(G.players[o],col)&&propsIn(G.players[o],col).length>0)); opts.push({label:"Play — steal a property",disabled:!any,fn:()=>{pickerState={kind:"slyPick",card:c};renderPicker();}}); }
   if(a==="forceddeal"){ const mine=ORDER.some(col=>!isFull(my,col)&&propsIn(my,col).length>0); const theirs=others.some(o=>ORDER.some(col=>!isFull(G.players[o],col)&&propsIn(G.players[o],col).length>0)); opts.push({label:"Play — swap a property",disabled:!(mine&&theirs),fn:()=>{pickerState={kind:"forcedMine",card:c};renderPicker();}}); }
@@ -1314,8 +1396,18 @@ function renderPicker(){
     window._bankRent=()=>{ socket.emit("playCard",{cardId:card.id,as:"bank"},ack); pickerState=null; render(); };
   }
   else if(ps.kind==="pickPlayer"){
-    showOverlay("picker",`<div class="disp" style="font-size:20px;margin-bottom:12px">Who owes you $5M?</div>${others.map(o=>`<button class="tbtn teal" style="width:100%;text-align:left;margin-bottom:8px" data-t="${o.i}">${o.p.name} · bank $${bankTotal(o.p)}M</button>`).join("")}${close}`);
+    const title = ps.card.action==="yoink" ? "Who owes you $10M?" : (ps.card.action==="unfairtrade" ? "Swap banks with whom?" : (ps.card.action==="forceddebt" ? "Force whom into debt?" : "Who owes you $5M?"));
+    const pool = ps.card.action==="forceddebt" ? others.filter(o=>(o.p.debtChips||0)>0) : others;
+    showOverlay("picker",`<div class="disp" style="font-size:20px;margin-bottom:12px">${title}</div>${pool.map(o=>`<button class="tbtn teal" style="width:100%;text-align:left;margin-bottom:8px" data-t="${o.i}">${o.p.name} · bank $${bankTotal(o.p)}M${ps.card.action==="forceddebt"?` · ⛓️×${o.p.debtChips}`:''}</button>`).join("")}${close}`);
     document.querySelectorAll(".overlay.picker .tbtn[data-t]").forEach(n=>n.onclick=()=>emitAction(ps.card,{target:+n.dataset.t}));
+  }
+  else if(ps.kind==="shackPick"){
+    showOverlay("picker",`<div class="disp" style="font-size:20px;margin-bottom:12px">Shack on which color?</div>${ps.elig.map(c=>`<button class="tbtn" style="width:100%;text-align:left;margin-bottom:8px;background:${SETS[c].hex}" data-c="${c}">${SETS[c].label} · rent → $${rentFor(G.players[G.you],c)+5}M</button>`).join("")}${close}`);
+    document.querySelectorAll(".overlay.picker .tbtn[data-c]").forEach(n=>n.onclick=()=>emitAction(ps.card,{color:n.dataset.c}));
+  }
+  else if(ps.kind==="superslyPick"){
+    showOverlay("picker",`<div class="disp" style="font-size:20px;margin-bottom:4px">Sweep which color?</div><p class="muted small" style="margin-bottom:12px">Takes every matching property from all players.</p>${ps.cols.map(c=>{const cnt=others.reduce((s,o)=>s+(G.players[o.i].props[c]||[]).filter(x=>x.kind==="prop"||x.kind==="wild").length,0);return `<button class="tbtn" style="width:100%;text-align:left;margin-bottom:8px;background:${SETS[c].hex}" data-c="${c}">${SETS[c].label} · ${cnt} card${cnt===1?"":"s"} on the table</button>`;}).join("")}${close}`);
+    document.querySelectorAll(".overlay.picker .tbtn[data-c]").forEach(n=>n.onclick=()=>emitAction(ps.card,{color:n.dataset.c}));
   }
   else if(ps.kind==="breakPick"){
     showOverlay("picker",`<div class="disp" style="font-size:20px;margin-bottom:12px">Break which set?</div>${others.flatMap(o=>fullColors(o.p).map(c=>`<button class="tbtn" style="width:100%;text-align:left;margin-bottom:8px;background:${SETS[c].hex}" data-t="${o.i}" data-c="${c}">${o.p.name}'s ${SETS[c].label} set</button>`)).join("")||'<p class="muted">No complete sets to break.</p>'}${close}`);
