@@ -928,6 +928,15 @@ function renderLobby(){
           </div>
         </div>` : (lobby.adultMode ? `<div class="muted small" style="text-align:center;margin-top:8px">🌶️ Adult mode is <b>ON</b></div>` : '')}
       ${isHost?`
+        <div style="margin-top:10px">
+          <div class="muted small" style="text-transform:uppercase;letter-spacing:1.5px;margin-bottom:6px">💀 Ruleset</div>
+          <div class="row" style="gap:6px">
+            <button class="tbtn" style="flex:1;background:${lobby.ruleset!=='nomercy'?'var(--teal)':'#1c474d'}" data-ruleset="classic">Classic</button>
+            <button class="tbtn" style="flex:1;background:${lobby.ruleset==='nomercy'?'var(--coral)':'#1c474d'}" data-ruleset="nomercy">💀 No Mercy</button>
+          </div>
+          ${lobby.ruleset==='nomercy'?`<div class="muted small" style="margin-top:6px">Meaner cards, debt chips, steal whole colors. Brutal.</div>`:''}
+        </div>` : (lobby.ruleset==='nomercy' ? `<div class="muted small" style="text-align:center;margin-top:8px">💀 <b>No Mercy</b> rules are ON</div>` : '')}
+      ${isHost?`
         <button class="tbtn coral" style="width:100%;margin-top:10px;font-family:var(--disp);font-size:18px" ${lobby.seats.length<2?'disabled':''} onclick="window._start()">${lobby.seats.length<2?'WAITING FOR PLAYERS…':'START GAME'}</button>
       `:`<p class="muted" style="text-align:center;margin-top:10px">Waiting for the host to start…</p>`}
       <button class="tbtn slate small" style="width:100%;margin-top:8px" onclick="window._leave()">Leave room</button>
@@ -936,6 +945,7 @@ function renderLobby(){
   window._copy=(txt)=>{navigator.clipboard?.writeText(txt).then(()=>toast("Copied!"),()=>toast(txt));};
   window._addbot=addBot; window._remove=removeSeat; window._start=startGame;
   document.querySelectorAll("[data-adult]").forEach(b=>b.onclick=()=>socket.emit("setAdultMode",{on:b.dataset.adult==="on"},ack));
+  document.querySelectorAll("[data-ruleset]").forEach(b=>b.onclick=()=>socket.emit("setRuleset",{ruleset:b.dataset.ruleset},ack));
   window._leave=()=>{socket.emit("leaveRoom");clearSession();reset();};
 }
 
