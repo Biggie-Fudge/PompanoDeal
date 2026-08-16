@@ -123,6 +123,13 @@
   .threat-eye{display:inline-block;animation:threatEye 1.4s ease-in-out infinite}
   .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
   .card{position:relative;background:var(--face);color:#26303a;border:3px solid var(--outline);border-radius:14px;box-shadow:3px 4px 0 rgba(10,20,24,.5);flex-shrink:0;overflow:visible}
+  /* Rainbow wild: persistent pulsing table marker so it always reads as targetable. */
+  .rainbow-wild-marker::after{content:'';position:absolute;top:3px;right:3px;width:13px;height:13px;border-radius:50%;background:conic-gradient(#e53935,#fb8c00,#fdd835,#43a047,#1e88e5,#8e24aa,#e53935);box-shadow:0 0 0 2px rgba(255,255,255,.9);animation:rainbowPulse 2.4s ease-in-out infinite;pointer-events:none;z-index:6}
+  @keyframes rainbowPulse{0%,100%{transform:scale(1);opacity:1}50%{transform:scale(1.22);opacity:.72}}
+  /* Game point: pulse the set counter when a player sits at 2 of 3 sets. */
+  .game-point{animation:gamePointPulse 1.6s ease-in-out infinite;color:var(--gold)!important;font-weight:800!important}
+  @keyframes gamePointPulse{0%,100%{opacity:1}50%{opacity:.45}}
+  .pay-risk-badge{position:absolute;top:-7px;left:50%;transform:translateX(-50%);z-index:7;font-size:9px;font-weight:800;padding:1px 7px;border-radius:99px;white-space:nowrap;border:1.5px solid #fff;box-shadow:0 2px 4px rgba(0,0,0,.4);pointer-events:none}
   .coin{position:absolute;bottom:-5px;right:-5px;display:flex;align-items:center;justify-content:center;border-radius:50%;background:radial-gradient(circle at 35% 30%,#ffe98f,var(--gold));border:2.5px solid var(--goldd);color:#7a4d00;box-shadow:0 2px 0 rgba(0,0,0,.35);font-weight:700}
   .chip{padding:3px 9px;border-radius:999px;font-weight:700;color:#fff;font-size:10px;border:2px solid rgba(0,0,0,.4);box-shadow:0 2px 0 rgba(0,0,0,.3);text-shadow:0 1px 0 rgba(0,0,0,.3)}
   .overlay{position:fixed;inset:0;z-index:50;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(5,15,17,.82)}
@@ -194,7 +201,7 @@ const SETS = {
   yellow:{label:"Yellow",size:3,rent:[2,4,6],hex:"#ffd02e"},
   green:{label:"Green",size:3,rent:[2,4,7],hex:"#3fbf5a"},
   darkblue:{label:"Dark Blue",size:2,rent:[3,8],hex:"#3a63d8"},
-  transit:{label:"Railroad",size:4,rent:[1,2,3,4],hex:"#5d7490"},
+  transit:{label:"Railroad",size:4,rent:[1,2,3,4],hex:"#1b1d21"},
   utility:{label:"Utility",size:2,rent:[1,2],hex:"#9cab3c"},
 };
 const ORDER=["brown","lightblue","pink","orange","red","yellow","green","darkblue","transit","utility"];
@@ -229,6 +236,18 @@ const propsIn=(p,c)=>(p.props[c]||[]).filter(x=>x.kind==="prop"||x.kind==="wild"
 const bldsIn=(p,c)=>(p.props[c]||[]).filter(x=>x.kind==="action");
 const isFull=(p,c)=>propsIn(p,c).length>=SETS[c].size;
 const fullColors=p=>ORDER.filter(c=>isFull(p,c));
+// Official rules: overflow can form a second complete set of the same color.
+const setCount=p=>ORDER.reduce((s,c)=>s+Math.floor(propsIn(p,c).length/SETS[c].size),0);
+// Pass Go icon: Super 73 style e-bike (fat tires, long bench seat, battery box).
+const BIKE_SVG=(small)=>`<svg viewBox="0 0 64 40" width="${small?30:42}" height="${small?19:26}" xmlns="http://www.w3.org/2000/svg" fill="none" stroke="#1F4E79" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" style="display:block;margin:${small?2:4}px auto 0">
+  <circle cx="14" cy="29" r="8.5"/><circle cx="14" cy="29" r="3" stroke-width="2"/>
+  <circle cx="50" cy="29" r="8.5"/><circle cx="50" cy="29" r="3" stroke-width="2"/>
+  <path d="M10 13 L34 13" stroke-width="4"/>
+  <path d="M14 29 L18 15"/><path d="M30 14 L34 24 L46 24"/>
+  <rect x="21" y="17" width="10" height="5" rx="1" stroke-width="2.5"/>
+  <path d="M50 29 L44 10"/><path d="M40 9 L48 9"/>
+  <path d="M28 26 L31 29" stroke-width="2.5"/>
+</svg>`;
 // Count "true" wilds (the any-color multi-wilds) a player currently has on the table.
 const trueWilds=p=>{let n=0;ORDER.forEach(c=>(p.props[c]||[]).forEach(x=>{if(x.kind==="wild"&&x.colors==="all")n++;}));return n;};
 const bankTotal=p=>(p.bank||[]).reduce((s,c)=>s+c.value,0);
@@ -992,7 +1011,14 @@ function cardHTML(c,opts={}){
   } else if(c.kind==="wild"){
     const cols=c.colors==="all"?null:c.colors;
     inner=`<div style="display:flex;flex-direction:column;height:100%">
-      ${cols?`<div style="display:flex;border-radius:11px 11px 0 0;overflow:hidden;border-bottom:3px solid var(--outline)">${cols.map(cc=>`<div style="flex:1;color:#fff;text-align:center;font-weight:700;padding:4px 0;background:${SETS[cc].hex};font-size:${small?7:8}px;opacity:${asColor&&asColor!==cc?.35:1};text-shadow:0 1px 0 rgba(0,0,0,.35)">${SETS[cc].label}</div>`).join("")}</div>`
+      ${cols?`<div style="display:flex;border-radius:11px 11px 0 0;overflow:hidden;border-bottom:3px solid var(--outline);isolation:isolate;background:#fff">${cols.map(cc=>{
+        const inactive=asColor&&asColor!==cc;
+        // Both halves keep FULL hue (dimming yellow over red composites to brown,
+        // which is a real card color). Inactive half gets a white diagonal slash;
+        // active half gets a checkmark.
+        const slash=inactive?`linear-gradient(135deg,transparent 44%,rgba(255,255,255,.9) 44%,rgba(255,255,255,.9) 56%,transparent 56%),`:"";
+        return `<div style="flex:1;color:#fff;text-align:center;font-weight:700;padding:4px 0;background:${slash}${SETS[cc].hex};font-size:${small?7:8}px;opacity:1;filter:none;mix-blend-mode:normal;text-shadow:0 1px 0 rgba(0,0,0,.35)">${SETS[cc].label}${asColor&&asColor===cc?" ✓":""}</div>`;
+      }).join("")}</div>`
         :`<div style="color:#fff;text-align:center;font-weight:700;padding:4px 0;border-radius:11px 11px 0 0;border-bottom:3px solid var(--outline);background:linear-gradient(90deg,#f04438,#ff8c2e,#ffd02e,#3fbf5a,#3a63d8,#f566b4);font-size:${small?7:8}px;text-shadow:0 1px 0 rgba(0,0,0,.35)">ANY COLOR</div>`}
       <div style="flex:1;display:flex;align-items:center;justify-content:center;font-family:var(--disp);font-size:${small?13:16}px;color:#9aa6a0">WILD</div>
       ${coin(c.value,small)}</div>`;
@@ -1006,12 +1032,12 @@ function cardHTML(c,opts={}){
     inner=`<div style="display:flex;flex-direction:column;height:100%;position:relative">
       <div class="card-info-badge" data-info="${c.action}" title="How to use this card" style="position:absolute;top:${small?2:3}px;right:${small?2:3}px;z-index:5;width:${small?14:17}px;height:${small?14:17}px;border-radius:50%;background:rgba(255,255,255,.9);color:var(--coral);border:1.5px solid var(--coral);font-weight:800;font-size:${small?9:11}px;line-height:${small?11:14}px;text-align:center;cursor:help;box-shadow:0 1px 2px rgba(0,0,0,.3)">ⓘ</div>
       <div style="color:#fff;text-align:center;font-family:var(--disp);padding:2px 0;background:var(--coral);border-radius:11px 11px 0 0;font-size:${small?9:11}px;border-bottom:3px solid var(--outline);text-shadow:0 1px 0 rgba(0,0,0,.3)">ACTION!</div>
-      <div style="text-align:center;font-size:${small?18:26}px;line-height:1.4">${EMOJI[c.action]||"🎴"}</div>
+      <div style="text-align:center;font-size:${small?18:26}px;line-height:1.4">${(c.action==="passgo"||c.action==="passgogogo")?BIKE_SVG(small):(EMOJI[c.action]||"🎴")}</div>
       <div style="flex:1;display:flex;align-items:flex-start;justify-content:center;text-align:center;font-weight:700;padding:0 4px;line-height:1.05;font-size:${small?8.5:10.5}px;color:#37424d">${(ACT[c.action]&&ACT[c.action].name)||c.action||"Action"}</div>
       ${coin(c.value,small)}</div>`;
   }
   const shadow=sel?`0 0 0 4px var(--teal),3px 4px 0 rgba(10,20,24,.5)`:`3px 4px 0 rgba(10,20,24,.5)`;
-  return `<div class="card" data-id="${c.id}" style="width:${w}px;height:${h}px;box-shadow:${shadow};${opts.click?'cursor:pointer':''}">${inner}</div>`;
+  return `<div class="card${c.kind==="wild"&&c.colors==="all"?" rainbow-wild-marker":""}" data-id="${c.id}" style="width:${w}px;height:${h}px;box-shadow:${shadow};${opts.click?'cursor:pointer':''}">${inner}</div>`;
 }
 function setChips(p){
   return ORDER.filter(c=>(p.props[c]||[]).length>0).map(c=>{
@@ -1085,7 +1111,7 @@ function renderGame(){
       ${others.map(({p,i})=>`
         <div data-seat="${i}" style="background:var(--panel);border:2.5px solid var(--pborder);border-radius:18px;box-shadow:0 4px 0 rgba(0,0,0,.3);padding:12px;${i===G.cur?'outline:2.5px solid var(--gold)':''}">
           <div class="row" style="justify-content:space-between"><span style="font-weight:700">${p.isBot?"🤖":"🧑"} ${p.name}${(!p.isBot&&!p.connected)?' <span class="muted small">(away)</span>':''}${trueWilds(p)>0?` <span title="Has a wild property in play" style="font-size:11px;padding:1px 7px;border-radius:99px;background:linear-gradient(90deg,#ff5d52,#ffd84d,#00A19B,#3a63d8);color:#fff;font-weight:700;border:1.5px solid #fff;vertical-align:middle">🌈 WILD${trueWilds(p)>1?` ×${trueWilds(p)}`:''}</span>`:''}${G.ruleset==="nomercy"&&p.debtChips!=null?` <span class="muted small" title="Debt chips remaining">⛓️×${p.debtChips}</span>`:''}${G.ruleset==="nomercy"&&p.owedChips>0?` <span style="font-size:10px;padding:1px 7px;border-radius:99px;background:var(--coral);color:#fff;font-weight:800;vertical-align:middle">IN DEBT</span>`:''}</span><span class="gold small" style="font-weight:700">$${bankTotal(p)}M</span></div>
-          <div class="muted small" style="margin:3px 0 6px">${p.handCount} in hand · ${fullColors(p).length}/3 sets</div>
+          <div class="muted small" style="margin:3px 0 6px">${p.handCount} in hand · <span class="${setCount(p)===2?'game-point':''}">${setCount(p)}/3 sets${setCount(p)===2?' ⚠':''}</span></div>
           <div class="row" style="gap:5px">${setChips(p)||'<span class="muted small">no sets yet</span>'}</div>
         </div>`).join("")}
     </div>
@@ -1094,7 +1120,7 @@ function renderGame(){
 
     <div class="panel" data-seat="${meIdx}" style="border:3px solid rgba(0,161,155,.55)">
       <div class="row" style="justify-content:space-between;margin-bottom:8px;flex-wrap:wrap;gap:8px">
-        <span style="font-weight:700">🧑 ${my.name} <span class="gold small">bank $${bankTotal(my)}M</span> <span class="muted small">· ${fullColors(my).length}/3 sets</span>${trueWilds(my)>0?` <span title="You have a wild property in play" style="font-size:11px;padding:1px 7px;border-radius:99px;background:linear-gradient(90deg,#ff5d52,#ffd84d,#00A19B,#3a63d8);color:#fff;font-weight:700;border:1.5px solid #fff;vertical-align:middle">🌈 WILD${trueWilds(my)>1?` ×${trueWilds(my)}`:''}</span>`:''}${G.ruleset==="nomercy"&&my.debtChips!=null?` <span class="muted small" title="Your debt chips">⛓️×${my.debtChips}</span>`:''}${G.ruleset==="nomercy"&&my.owedChips>0?` <span style="font-size:10px;padding:1px 7px;border-radius:99px;background:var(--coral);color:#fff;font-weight:800;vertical-align:middle">IN DEBT</span>`:''}${G.cur===meIdx?`<span class="row" style="display:inline-flex;gap:4px;margin-left:8px;vertical-align:middle">${[0,1,2].map(n=>`<span style="width:14px;height:14px;border-radius:50%;background:${n<G.plays?'radial-gradient(circle at 35% 30%,#ffe98f,var(--gold))':'#1c474d'};border:2px solid ${n<G.plays?'var(--goldd)':'#143337'}"></span>`).join("")}</span><span class="muted small" style="margin-left:5px">${G.plays} ${G.plays===1?'play':'plays'} left</span>`:''}</span>
+        <span style="font-weight:700">🧑 ${my.name} <span class="gold small">bank $${bankTotal(my)}M</span> <span class="muted small ${setCount(my)===2?'game-point':''}">· ${setCount(my)}/3 sets</span>${trueWilds(my)>0?` <span title="You have a wild property in play" style="font-size:11px;padding:1px 7px;border-radius:99px;background:linear-gradient(90deg,#ff5d52,#ffd84d,#00A19B,#3a63d8);color:#fff;font-weight:700;border:1.5px solid #fff;vertical-align:middle">🌈 WILD${trueWilds(my)>1?` ×${trueWilds(my)}`:''}</span>`:''}${G.ruleset==="nomercy"&&my.debtChips!=null?` <span class="muted small" title="Your debt chips">⛓️×${my.debtChips}</span>`:''}${G.ruleset==="nomercy"&&my.owedChips>0?` <span style="font-size:10px;padding:1px 7px;border-radius:99px;background:var(--coral);color:#fff;font-weight:800;vertical-align:middle">IN DEBT</span>`:''}${G.cur===meIdx?`<span class="row" style="display:inline-flex;gap:4px;margin-left:8px;vertical-align:middle">${[0,1,2].map(n=>`<span style="width:14px;height:14px;border-radius:50%;background:${n<G.plays?'radial-gradient(circle at 35% 30%,#ffe98f,var(--gold))':'#1c474d'};border:2px solid ${n<G.plays?'var(--goldd)':'#143337'}"></span>`).join("")}</span><span class="muted small" style="margin-left:5px">${G.plays} ${G.plays===1?'play':'plays'} left</span>`:''}</span>
         <div class="row" style="gap:6px">
           ${G.canUndoBank?`<button class="tbtn slate" style="border:2px solid var(--gold)" onclick="window._undoBank()" title="Take that card back">↩️ Undo bank</button>`:''}
           ${G.cur===meIdx?`<button class="tbtn ${G.plays===0?'coral':'slate'}" ${myTurn?'':'disabled'} onclick="window._end()">End turn${my.handCount>7?` (discard ${my.handCount-7})`:''}</button>`:''}
@@ -1279,19 +1305,39 @@ function summarize(pend){
 }
 function payOverlay(it){
   const my=G.players[G.you];
+  const creditor=G.players[G.pend.src];
+  // Set-completion risk: would handing this card over complete one of the
+  // creditor's sets — or hand them the game outright?
+  const riskOf=(a)=>{
+    if(a.loc==="bank"||!creditor) return null;
+    const c=a.card;
+    const colsToCheck = c.kind==="prop" ? [c.color] : (c.colors==="all" ? ORDER : (c.colors||[]));
+    let completes=false;
+    for(const col of colsToCheck){
+      const have=propsIn(creditor,col).length;
+      if(have>0 && have<SETS[col].size && have+1>=SETS[col].size){ completes=true; break; }
+    }
+    if(!completes) return null;
+    return (setCount(creditor)+1>=3) ? "win" : "complete";
+  };
   const assets=[];
-  (my.bank||[]).forEach(c=>assets.push({card:c,loc:"bank"}));
-  ORDER.forEach(col=>(my.props[col]||[]).forEach(c=>{ if(!(c.kind==="wild"&&c.colors==="all")) assets.push({card:c,loc:col}); }));
+  (my.bank||[]).forEach(c=>assets.push({card:c,loc:"bank",risk:null}));
+  ORDER.forEach(col=>(my.props[col]||[]).forEach(c=>{ if(!(c.kind==="wild"&&c.colors==="all")){ const a={card:c,loc:col}; a.risk=riskOf(a); assets.push(a);} }));
+  // Cash first, safe property next, set-completing cards after, game-winning cards last.
+  const rank={null:0,complete:1,win:2};
+  assets.sort((a,b)=>(a.loc==="bank"?-1:0)-(b.loc==="bank"?-1:0) || rank[a.risk]-rank[b.risk]);
   if(!pickerState||pickerState.kind!=="pay") pickerState={kind:"pay",sel:[]};
   const sel=pickerState.sel;
   const total=assets.filter(a=>sel.includes(a.card.id)).reduce((s,a)=>s+a.card.value,0);
   const ok=total>=it.amount || sel.length===assets.length;
+  const anyRisk=assets.some(a=>a.risk);
   showOverlay("inter",`
     <div class="muted small" style="text-transform:uppercase;letter-spacing:2px">Payment due</div>
-    <div class="disp" style="font-size:22px;margin:2px 0 4px">Pay ${G.players[G.pend.src].name} $${it.amount}M</div>
+    <div class="disp" style="font-size:22px;margin:2px 0 4px">Pay ${creditor.name} $${it.amount}M</div>
     <p class="muted small" style="margin-bottom:10px">No change is given. If you can't cover it, hand over everything.</p>
-    <div class="row" style="gap:10px;max-height:260px;overflow-y:auto;padding-top:4px">
-      ${assets.map(a=>cardHTML(a.card,{small:true,selected:sel.includes(a.card.id),asColor:a.loc!=="bank"&&a.card.kind==="wild"?a.loc:null,click:true})).join("") || '<span class="muted">Nothing to pay with.</span>'}
+    ${anyRisk?`<p class="small" style="margin:-4px 0 10px;font-weight:700"><span style="color:var(--gold)">⚠ completes their set</span> · <span style="color:#ff6b61">☠ WINS them the game</span></p>`:''}
+    <div class="row" style="gap:10px;max-height:260px;overflow-y:auto;padding-top:10px">
+      ${assets.map(a=>`<span style="position:relative;display:inline-block">${a.risk?`<span class="pay-risk-badge" style="background:${a.risk==='win'?'#c0392b':'var(--gold)'};color:${a.risk==='win'?'#fff':'#5a3d00'}">${a.risk==='win'?'☠ WINS GAME':'⚠ COMPLETES SET'}</span>`:''}${cardHTML(a.card,{small:true,selected:sel.includes(a.card.id),asColor:a.loc!=="bank"&&a.card.kind==="wild"?a.loc:null,click:true})}</span>`).join("") || '<span class="muted">Nothing to pay with.</span>'}
     </div>
     <div class="row" style="margin-top:12px;gap:12px">
       <span style="font-weight:700;color:${total>=it.amount?'#8aef9f':'var(--gold)'}">Selected: $${total}M</span>
