@@ -391,7 +391,17 @@ io.on("connection", (socket) => {
     if (card.kind === "prop") { removeHand(p, cardId); placeProp(p, card, g, me); g.plays--; g.lastBank = null; log(g, `${p.name} plays ${cardLabel(card)}.`); return; }
     if (card.kind === "wild") {
       const col = (card.colors === "all" ? ORDER : card.colors).includes(as) ? as : (card.colors === "all" ? "pink" : card.colors[0]);
-      removeHand(p, cardId); card.color = col; placeProp(p, card, g, me); g.plays--; g.lastBank = null; log(g, `${p.name} plays a wild as ${SETS[col].label}.`); announce(g, { kind: "wild", actor: me, impact: `Wild → ${SETS[col].label}` }); return;
+      removeHand(p, cardId); card.color = col; placeProp(p, card, g, me); g.plays--; g.lastBank = null;
+      if (card.colors === "all") {
+        // Rainbow wild transparency: the whole table gets told, loudly. It can be
+        // targeted by Sly Deal, Forced Deal, Super Sly, or a Deal Breaker on that set.
+        log(g, `🌈 ${p.name} plays a RAINBOW WILD as ${SETS[col].label}!`);
+        announce(g, { kind: "rainbowwild", actor: me, impact: `🌈 Rainbow Wild → ${SETS[col].label}!`, big: true });
+      } else {
+        log(g, `${p.name} plays a wild as ${SETS[col].label}.`);
+        announce(g, { kind: "wild", actor: me, impact: `Wild → ${SETS[col].label}` });
+      }
+      return;
     }
     // Rent or action card banked as money (any non-property card with a value).
     if (as === "bank") {
@@ -599,7 +609,12 @@ io.on("connection", (socket) => {
     p.props[fromColor] = arr.filter((x) => x.id !== cardId);
     if (!p.props[fromColor].length) delete p.props[fromColor];
     card.color = toColor; placeProp(p, card, g, me);
-    log(g, `${p.name} moves a wild to ${SETS[toColor].label}.`);
+    if (card.colors === "all") {
+      log(g, `🌈 ${p.name} moves their RAINBOW WILD to ${SETS[toColor].label}!`);
+      announce(g, { kind: "rainbowwild", actor: me, impact: `🌈 Rainbow Wild → ${SETS[toColor].label}!` });
+    } else {
+      log(g, `${p.name} moves a wild to ${SETS[toColor].label}.`);
+    }
   }));
 
   socket.on("endTurn", withTurn((room, g, me) => {

@@ -10,7 +10,7 @@ export const SETS = {
   yellow:    { label: "Yellow",     size: 3, rent: [2, 4, 6],    hex: "#ffd02e", cost: 3, names: ["Lola's", "Martoni's", "Rainbow Palace"] },
   green:     { label: "Green",      size: 3, rent: [2, 4, 7],    hex: "#3fbf5a", cost: 4, names: ["Haulover Beach", "Deerfield Beach", "Pompano Beach"] },
   darkblue:  { label: "Dark Blue",  size: 2, rent: [3, 8],       hex: "#3a63d8", cost: 4, names: ["Cheetah's", "Peppermint Hippo"] },
-  transit:   { label: "Railroad",   size: 4, rent: [1, 2, 3, 4], hex: "#5d7490", cost: 2, names: ["Brightline", "Tri-Rail", "Sun Rail", "Uber Brown"] },
+  transit:   { label: "Railroad",   size: 4, rent: [1, 2, 3, 4], hex: "#1b1d21", cost: 2, names: ["Brightline", "Tri-Rail", "Sun Rail", "Uber Brown"] },
   utility:   { label: "Utility",    size: 2, rent: [1, 2],       hex: "#9cab3c", cost: 2, names: ["SeaTow", "TowBoatUS"] },
 };
 export const ORDER = ["brown", "lightblue", "pink", "orange", "red", "yellow", "green", "darkblue", "transit", "utility"];
@@ -145,6 +145,10 @@ export const propsIn = (p, c) => (p.props[c] || []).filter((x) => x.kind === "pr
 export const bldsIn = (p, c) => (p.props[c] || []).filter((x) => x.kind === "action");
 export const isFull = (p, c) => propsIn(p, c).length >= SETS[c].size;
 export const fullColors = (p) => ORDER.filter((c) => isFull(p, c));
+// Official rules: overflow properties can form a SECOND complete set of the same
+// color (e.g. 8 railroads = 2 sets). Rent stays capped per pile (see rentFor),
+// but set counting toward the 3-set win uses floor(count / size) per color.
+export const setCount = (p) => ORDER.reduce((s, c) => s + Math.floor(propsIn(p, c).length / SETS[c].size), 0);
 export const bankTotal = (p) => p.bank.reduce((s, c) => s + c.value, 0);
 
 export function rentFor(p, c) {
@@ -288,7 +292,7 @@ export function checkWin(g) {
     }
   }
   g.players.forEach((p, i) => {
-    if (fullColors(p).length >= 3) {
+    if (setCount(p) >= 3) {
       g.winner = i;
       g.inter = { kind: "gameover" };
       log(g, `🏆 ${p.name} wins with 3 complete sets!`);
@@ -314,7 +318,7 @@ export function checkWin(g) {
         winColorHex: SETS[winCol] ? SETS[winCol].hex : "#888",
         winningSetCards,                        // full completing set, for the re-enactment
         sets: fullColors(p).map((col) => ({ label: SETS[col].label, hex: SETS[col].hex })),
-        setCount: fullColors(p).length,
+        setCount: setCount(p),
       };
     }
   });
