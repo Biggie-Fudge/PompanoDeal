@@ -1639,11 +1639,19 @@ const SHOW_WELCOME = true;
 // Learn-first order: the three classics you must know, then the 12 No Mercy exclusives.
 const WELCOME_CORE_CARDS = ["justsayno","dealbreaker","doublerent"];
 const WELCOME_NM_CARDS = ["passgogogo","goagain","shack","unfairtrade","yoink","forceddebt","heist","taxcollector","toughluck","marketcrash","repossession","supersly"];
+const WELCOME_CLASSIC_CARDS = ["justsayno","dealbreaker","slydeal","forceddeal","debtcollector","birthday","passgo","house","hotel","doublerent"];
 // Beginner "why you care" tip per card.
 const WELCOME_TIPS = {
   justsayno:"Save it for the big attacks, not a $2M rent.",
   dealbreaker:"The moment anyone finishes a set, these start flying. Expect it.",
   doublerent:"Costs one of your 3 plays, so it needs 2 plays free.",
+  slydeal:"Grab the card that finishes YOUR set. Complete sets are safe from it.",
+  forceddeal:"Give junk, take gold. Trade a dead-end card for one you need.",
+  debtcollector:"Aim it at whoever just collected a big rent.",
+  birthday:"Free money from the whole table. Play it early and often.",
+  passgo:"Almost always worth playing. More cards, more options.",
+  house:"Drop it on the complete set you charge rent with most.",
+  hotel:"Stacks on a House for even bigger rent. Save the pair for your money set.",
   passgogogo:"Best when your hand is nearly empty. Free ammo.",
   goagain:"ALWAYS play it as your last card. You get a whole new turn.",
   shack:"Cheap rent boost. Stack it on the set you charge with most.",
@@ -1671,10 +1679,38 @@ function welcomeCardRow(k){
 }
 function welcomeOverlay(){
   if(document.querySelector(".overlay.welcome")) return;
+  const isNM = !!(G && G.ruleset==="nomercy");
+  const paySection = `
+    <div class="wc-h">💸 Paying a debt (read this twice)</div>
+    <div class="wc-feature">When you owe money you pay from your <b>bank first, then your table properties</b>. <b>No change is given</b>: pay a $2M debt with a $5M card and the $3M is gone. Watch the badges when you pay: <span style="color:var(--gold)">⚠ completes their set</span> and <span style="color:#ff6b61">☠ WINS them the game</span>. Never hand over a ☠ card if you have any other choice.${isNM
+      ? ` Can't cover the debt at all? You hand over <b>everything</b> and take a ⛓️ <b>debt chip</b>: at the start of your next turn you must give that player one card from your hand before you play.`
+      : ` Can't cover the debt at all? You hand over <b>everything you have</b> and play on.`}</div>`;
+  const cardsSection = isNM ? `
+    <div class="wc-h">⚡ Learn these three first</div>
+    ${WELCOME_CORE_CARDS.map(welcomeCardRow).join("")}
+    <div class="wc-h">🔥 The 12 No Mercy powers</div>
+    ${WELCOME_NM_CARDS.map(welcomeCardRow).join("")}
+    <div class="wc-h">⛓️ Debt chips</div>
+    <div class="wc-feature">Everyone starts with 3. Going broke costs you one, and Forced Debt takes one directly. Each chip owed means handing your creditor a hand card at the start of your turn.</div>` : `
+    <div class="wc-h">⚡ The 10 action cards</div>
+    ${WELCOME_CLASSIC_CARDS.map(welcomeCardRow).join("")}`;
+  const strategy = `
+    <div class="wc-h">🧠 Beginner strategy, spoon-fed</div>
+    <div class="wc-feature"><b>1. Bank money in your first turns.</b> An empty bank means you pay debts with your properties. That's how beginners lose.</div>
+    ${isNM
+      ? `<div class="wc-feature"><b>2. But don't hoard cash.</b> Heist, Tax Collector, and Unfair Trade all feast on fat banks. Keep enough to cover a rent hit, spend the rest.</div>`
+      : `<div class="wc-feature"><b>2. Guard your almost-done sets.</b> Sly Deal and Forced Deal target loose properties. The fastest way to lose a card is leaving it one short of complete for too long.</div>`}
+    <div class="wc-feature"><b>3. Finish cheap sets first.</b> Brown and Light Blue need only 2 and 3 cards. Two quick sets puts you at game point while others are still building.</div>
+    <div class="wc-feature"><b>4. Hold your Just Say No.</b> Blocking a $3M rent feels good. Blocking a Deal Breaker wins games.</div>
+    <div class="wc-feature"><b>5. Watch the gold pulse.</b> When any player's counter pulses at 2/3 sets, the table should gang up. If it's YOU, expect incoming fire.</div>
+    <div class="wc-feature"><b>6. Pay smart.</b> Feed low-value properties and odd cash. The ☠ badge exists because handing over the winning card is the #1 rookie mistake.</div>
+    ${isNM
+      ? `<div class="wc-feature"><b>7. Sequence your plays.</b> Go Again always goes last. Double The Rent needs 2 plays free. Tough Luck right after someone refills their hand.</div>`
+      : `<div class="wc-feature"><b>7. Build the rent machine.</b> House then Hotel on your money set, then Double The Rent (it needs 2 plays free). One collection can fund the rest of your game.</div>`}`;
   showOverlay("welcome",`
     <div style="text-align:center">
       <div style="font-size:34px;line-height:1">🏖️</div>
-      <div class="disp" style="font-size:23px;margin:4px 0 2px">Welcome to Pompano Deal: NO MERCY</div>
+      <div class="disp" style="font-size:23px;margin:4px 0 2px">Welcome to Pompano Deal${isNM?": NO MERCY":""}</div>
       <div class="muted small" style="margin-bottom:6px">Never played? Perfect. Two minutes and you'll be dangerous.</div>
     </div>
 
@@ -1689,28 +1725,12 @@ function welcomeOverlay(){
     <div class="wc-h">🃏 The five kinds of cards</div>
     <div class="wc-feature">💵 <b>Money</b> goes to your bank. This is what you pay debts with. <u>You can NEVER pay from your hand</u>, only from your bank and table, so bank early.</div>
     <div class="wc-feature">🏠 <b>Properties</b> go on your table. Match colors to finish sets. <b>Wilds</b> count as either of their two printed colors, and you can move them between colors on your turn. The 🌈 <b>Rainbow Wild</b> is any color you want, but it's worth $0, it pulses so the whole table sees it, and it can be stolen like anything else.</div>
-    <div class="wc-feature">🧾 <b>Rent</b> makes EVERY opponent pay you for a color you own on the table. The any-color Wild Rent hits one player instead. More cards in the set = higher rent, and a Shack adds $5M.</div>
+    <div class="wc-feature">🧾 <b>Rent</b> makes EVERY opponent pay you for a color you own on the table. The any-color Wild Rent hits one player instead. More cards in the set = higher rent${isNM?", and a Shack adds $5M":", and a House or Hotel adds even more"}.</div>
     <div class="wc-feature">⚡ <b>Actions</b> are the powers listed below. Not useful right now? Any action can be banked as money instead.</div>
     <div class="wc-feature">🚫 <b>Just Say No</b> cancels an action played against you, and yes, a Just Say No can be cancelled by another Just Say No.</div>
-
-    <div class="wc-h">💸 Paying a debt (read this twice)</div>
-    <div class="wc-feature">When you owe money you pay from your <b>bank first, then your table properties</b>. <b>No change is given</b>: pay a $2M debt with a $5M card and the $3M is gone. Watch the badges when you pay: <span style="color:var(--gold)">⚠ completes their set</span> and <span style="color:#ff6b61">☠ WINS them the game</span>. Never hand over a ☠ card if you have any other choice. Can't cover the debt at all? You hand over <b>everything</b> and take a ⛓️ <b>debt chip</b>: at the start of your next turn you must give that player one card from your hand before you play.</div>
-
-    <div class="wc-h">⚡ Learn these three first</div>
-    ${WELCOME_CORE_CARDS.map(welcomeCardRow).join("")}
-
-    <div class="wc-h">🔥 The 12 No Mercy powers</div>
-    ${WELCOME_NM_CARDS.map(welcomeCardRow).join("")}
-
-    <div class="wc-h">🧠 Beginner strategy, spoon-fed</div>
-    <div class="wc-feature"><b>1. Bank money in your first turns.</b> An empty bank means you pay debts with your properties. That's how beginners lose.</div>
-    <div class="wc-feature"><b>2. But don't hoard cash.</b> Heist, Tax Collector, and Unfair Trade all feast on fat banks. Keep enough to cover a rent hit, spend the rest.</div>
-    <div class="wc-feature"><b>3. Finish cheap sets first.</b> Brown and Light Blue need only 2 and 3 cards. Two quick sets puts you at game point while others are still building.</div>
-    <div class="wc-feature"><b>4. Hold your Just Say No.</b> Blocking a $3M rent feels good. Blocking a Deal Breaker or Repossession wins games.</div>
-    <div class="wc-feature"><b>5. Watch the gold pulse.</b> When any player's counter pulses at 2/3 sets, the table should gang up. If it's YOU, expect incoming fire.</div>
-    <div class="wc-feature"><b>6. Pay smart.</b> Feed low-value properties and odd cash. The ☠ badge exists because handing over the winning card is the #1 rookie mistake.</div>
-    <div class="wc-feature"><b>7. Sequence your plays.</b> Go Again always goes last. Double The Rent needs 2 plays free. Tough Luck right after someone refills their hand.</div>
-
+    ${paySection}
+    ${cardsSection}
+    ${strategy}
     <p class="muted small" style="margin-top:10px;text-align:center">Forget something mid-game? Tap the ⓘ on any action card.</p>
     <button class="tbtn teal" style="width:100%;margin-top:10px;font-size:17px" onclick="this.closest('.overlay').remove()">Let's Deal! 🌴</button>`);
 }
