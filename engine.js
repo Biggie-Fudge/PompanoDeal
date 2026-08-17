@@ -643,6 +643,10 @@ export function stepOnce(g) {
   ef.queue.shift();
   ef.jsn = null;
   checkWin(g);
+  // Chain fully drained: clear pend NOW. Leaving an empty-queue husk behind
+  // wedges anything that treats "pend exists" as "action still resolving"
+  // (the endTurn guard), because nothing re-calls stepOnce on a human's turn.
+  if (g.pend && !g.pend.queue.length) { g.pend = null; return "done"; }
   return (g.pend && g.pend.queue.length && !g.inter && g.winner == null) ? "more" : "done";
 }
 

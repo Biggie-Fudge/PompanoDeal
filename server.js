@@ -118,7 +118,31 @@ function pushGameViews(room) {
 // Drive bot turns + auto-advance through bot-only pending steps, with small delays
 // How long to pause between individual log-worthy events so humans can follow
 // bot-vs-bot action (payments, steals, JSN counters, and each bot play).
-const STEP_DELAY = 2000;
+const STEP_DELAY = Number(process.env.STEP_DELAY_MS) || 2000;
+
+// Watchdog: an action chain (g.pend) should always be draining, waiting on a
+// human prompt (g.inter), or gone. If one sits still with no prompt for several
+// seconds, something wedged. Log it loudly for the Render logs, clear empty
+// husks, and kick the pump to self-heal instead of freezing the table.
+setInterval(() => {
+  rooms.forEach((room) => {
+    const g = room.game;
+    if (!g || g.winner != null || !g.pend || g.inter) { if (g) g._pendWatch = null; return; }
+    const sig = `${g.pend.type}:${(g.pend.queue || []).length}`;
+    if (!g._pendWatch || g._pendWatch.sig !== sig) { g._pendWatch = { sig, since: Date.now() }; return; }
+    const stalledMs = Date.now() - g._pendWatch.since;
+    if (stalledMs < 8000) return;
+    if (!(g.pend.queue || []).length) {
+      console.warn(`[PEND-WATCHDOG] Room ${room.code}: clearing drained pend husk (${sig}) stalled ${stalledMs}ms`);
+      g.pend = null;
+    } else {
+      console.warn(`[PEND-WATCHDOG] Room ${room.code}: pend ${sig} stalled ${stalledMs}ms with no prompt, kicking pump`);
+    }
+    g._pendWatch = null;
+    pushGameViews(room);
+    pumpBots(room);
+  });
+}, 4000);
 
 function pumpBots(room) {
   const g = room.game;
@@ -622,7 +646,8 @@ io.on("connection", (socket) => {
     // Don't let a turn end while an action chain (rent queue, steal, etc.) is
     // still resolving — advancing mid-chain corrupts whose turn the effects
     // land on. The chain auto-drains in a moment; the toast explains the wait.
-    if (g.pend) return { softError: "One sec, the current action is still resolving." };
+    if (g.pend && g.pend.queue && g.pend.queue.length) { return { softError: "One sec, the current action is still resolving." }; }
+    g.pend = null; // clear any drained husk defensively
     g.lastBank = null;
     endTurn(g);
   }));
