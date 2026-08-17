@@ -626,7 +626,8 @@ export function stepOnce(g) {
     const assets = payAssets(payer);
     const tot = assets.reduce((s, a) => s + a.card.value, 0);
     if (tot === 0) {
-      log(g, `${payer.name} has nothing to pay${ef.amount != null ? ` (owed $${ef.amount}M)` : ""}.`);
+      const hasRainbow = ORDER.some((col) => (payer.props[col] || []).some((c) => c.kind === "wild" && c.colors === "all"));
+      log(g, `${payer.name} has nothing of value to pay${ef.amount != null ? ` (owed $${ef.amount}M)` : ""}.${hasRainbow ? " Their Rainbow Wild is worth $0 and can't be used as payment." : ""}`);
       giveDebtChipIfShort(g, t, ef.src, ef.amount || 0);
     }
     else if (payer.isBot) {
