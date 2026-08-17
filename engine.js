@@ -524,28 +524,25 @@ export function stepOnce(g) {
       transfer(g, { fromIdx: t, toIdx: ef.src, dir: "property", label: `${SETS[ef.color].label} ×${taken.length}` });
     }
   } else if (ef.type === "marketcrash") {
-    // Take one property from this target: prefer one that completes the attacker's set, else highest value.
     const tp = g.players[t], sp = g.players[ef.src];
-    let best = null, bestScore = -1;
-    ORDER.forEach((col) => {
-      (tp.props[col] || []).forEach((c) => {
-        if (c.kind !== "prop" && c.kind !== "wild") return;
+    const stealable = [];
+    ORDER.forEach((col) => (tp.props[col] || []).forEach((c) => { if (c.kind === "prop" || c.kind === "wild") stealable.push({ card: c, col }); }));
+    if (!stealable.length) {
+      log(g, `📉 ${tp.name} has no properties for the crash to take. Whiff!`);
+    } else if (!sp.isBot) {
+      // Human attackers CHOOSE which property to take from each opponent.
+      g.inter = { kind: "crashpick", pickerIdx: ef.src, targetIdx: t };
+      return "wait";
+    } else {
+      // Bot attacker: prefer a card that completes its set, else highest value.
+      let best = null, bestScore = -1;
+      stealable.forEach(({ card: c, col }) => {
         const effCol = c.kind === "prop" ? c.color : col;
         const completes = SETS[effCol] && (SETS[effCol].size - propsIn(sp, effCol).length === 1) ? 100 : 0;
         const score = completes + (c.value || 0);
         if (score > bestScore) { bestScore = score; best = { card: c, col }; }
       });
-    });
-    if (best) {
-      tp.props[best.col] = (tp.props[best.col] || []).filter((c) => c.id !== best.card.id);
-      if (!tp.props[best.col].length) delete tp.props[best.col];
-      const dest = best.card.kind === "prop" ? best.card.color : best.col;
-      if (best.card.kind === "wild") best.card.color = dest;
-      if (!sp.props[dest]) sp.props[dest] = [];
-      sp.props[dest].push(best.card);
-      log(g, `📉 ${sp.name} crashes the market — takes ${cardLabel(best.card)} from ${tp.name}.`);
-      announce(g, { kind: "result", actor: ef.src, target: t, impact: `📉 ${sp.name} took ${cardLabel(best.card)} from ${tp.name}` });
-      transfer(g, { fromIdx: t, toIdx: ef.src, dir: "property", label: cardLabel(best.card) });
+      resolveMarketCrash(g, t, ef.src, best.card.id);
     }
   } else if (ef.type === "toughluck") {
     // Take ALL cards of the named type from the target's hand into the attacker's hand.
@@ -818,6 +815,25 @@ function setValue(pl, col) {
 
 // Repossession: the target keeps the property with keepId; everything else on their
 // table (props + wilds) is given away round-robin. Orphaned buildings are discarded.
+// Market Crash: move ONE chosen property (by id) from target's table to the attacker's.
+// Used by bot auto-pick and by the human crashpick prompt. Returns false if invalid.
+export function resolveMarketCrash(g, tIdx, srcIdx, cardId) {
+  const tp = g.players[tIdx], sp = g.players[srcIdx];
+  let found = null;
+  ORDER.forEach((col) => (tp.props[col] || []).forEach((c) => { if (c.id === cardId && (c.kind === "prop" || c.kind === "wild")) found = { card: c, col }; }));
+  if (!found) return false;
+  tp.props[found.col] = (tp.props[found.col] || []).filter((c) => c.id !== found.card.id);
+  if (!tp.props[found.col].length) delete tp.props[found.col];
+  const dest = found.card.kind === "prop" ? found.card.color : found.col;
+  if (found.card.kind === "wild") found.card.color = dest;
+  if (!sp.props[dest]) sp.props[dest] = [];
+  sp.props[dest].push(found.card);
+  log(g, `📉 ${sp.name} crashes the market — takes ${cardLabel(found.card)} from ${tp.name}.`);
+  announce(g, { kind: "result", actor: srcIdx, target: tIdx, impact: `📉 ${sp.name} took ${cardLabel(found.card)} from ${tp.name}` });
+  transfer(g, { fromIdx: tIdx, toIdx: srcIdx, dir: "property", label: cardLabel(found.card) });
+  return true;
+}
+
 export function resolveRepossession(g, tIdx, srcIdx, keepId) {
   const tp = g.players[tIdx];
   const surrendered = [];

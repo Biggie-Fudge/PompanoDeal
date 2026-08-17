@@ -8,7 +8,7 @@ import { dirname, join } from "path";
 import {
   createGame, viewFor, step, stepOnce, endTurn, advance, botStep, checkWin,
   removeHand, placeProp, draw, log, announce, banner, transfer, endOfTurnAlerts, rentFor, propsIn, isFull, fullColors,
-  bldsIn, payAssets, transferAssets, bankTotal, cardLabel, giveDebtChipIfShort, settleOneDebtChip, resolveRepossession, resolveTaxCollector, SETS, ORDER, ACT,
+  bldsIn, payAssets, transferAssets, bankTotal, cardLabel, giveDebtChipIfShort, settleOneDebtChip, resolveRepossession, resolveTaxCollector, resolveMarketCrash, SETS, ORDER, ACT,
 } from "./engine.js";
 import { initTelemetry, record as tRecord, buildReport, isEnabled as tEnabled } from "./telemetry.js";
 import { activeTheme, activeThemeId } from "./themes.js";
@@ -622,7 +622,7 @@ io.on("connection", (socket) => {
     // Don't let a turn end while an action chain (rent queue, steal, etc.) is
     // still resolving — advancing mid-chain corrupts whose turn the effects
     // land on. The chain auto-drains in a moment; the toast explains the wait.
-    if (g.pend) return { softError: "One sec — the current action is still resolving." };
+    if (g.pend) return { softError: "One sec, the current action is still resolving." };
     g.lastBank = null;
     endTurn(g);
   }));
@@ -690,6 +690,22 @@ io.on("connection", (socket) => {
   });
 
   // No Mercy: the Repossession target picks the ONE property they keep.
+  // No Mercy: the Market Crash ATTACKER picks which property to take from each opponent.
+  socket.on("crashPick", ({ cardId }, cb) => {
+    const room = rooms.get(socket.data.code);
+    if (!room || !room.game) return;
+    const g = room.game;
+    if (g.inter?.kind !== "crashpick") return;
+    const seat = room.seats[g.inter.pickerIdx];
+    if (seat?.sid !== socket.id) return cb?.({ ok: false, error: "Not your pick." });
+    const ok = resolveMarketCrash(g, g.inter.targetIdx, g.inter.pickerIdx, cardId);
+    if (!ok) return cb?.({ ok: false, error: "Pick one of their properties." });
+    g.pend.queue.shift(); g.pend.jsn = null; g.inter = null;
+    checkWin(g); stepOnce(g);
+    pushGameViews(room); pumpBots(room);
+    cb?.({ ok: true });
+  });
+
   socket.on("repoKeep", ({ cardId }, cb) => {
     const room = rooms.get(socket.data.code);
     if (!room || !room.game) return;
