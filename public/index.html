@@ -1298,6 +1298,8 @@ function renderInter(){
     payOverlay(it);
   } else if(it.kind==="debtchip" && it.payerIdx===meIdx){
     debtChipOverlay(it);
+  } else if(it.kind==="crashpick" && it.pickerIdx===meIdx){
+    crashPickOverlay(it);
   } else if(it.kind==="repokeep" && it.payerIdx===meIdx){
     repoKeepOverlay(it);
   } else if(it.kind==="taxkeep" && it.payerIdx===meIdx){
@@ -1306,7 +1308,7 @@ function renderInter(){
     discardOverlay(it);
   } else {
     // spectating someone else's prompt
-    const who=G.players[it.decider!=null?it.decider:(it.payerIdx!=null?it.payerIdx:G.cur)];
+    const who=G.players[it.decider!=null?it.decider:(it.payerIdx!=null?it.payerIdx:(it.pickerIdx!=null?it.pickerIdx:G.cur))];
     showOverlay("inter",`<div style="text-align:center;padding:10px"><div class="disp" style="font-size:18px">Waiting…</div><p class="muted" style="margin-top:6px">${who?who.name:"A player"} is responding.</p></div>`);
   }
 }
@@ -1383,6 +1385,17 @@ function debtChipOverlay(it){
   setTimeout(()=>{ document.querySelectorAll(".overlay.inter .card").forEach(node=>{ node.onclick=()=>{ socket.emit("settleDebtChip",{cardId:+node.dataset.id},ack); }; }); },0);
 }
 /* No Mercy: Repossession hit you — pick the ONE property to keep. */
+/* No Mercy: YOUR Market Crash — pick which property to take from this opponent. */
+function crashPickOverlay(it){
+  const tp=G.players[it.targetIdx];
+  const props=[]; ORDER.forEach(col=>(tp.props[col]||[]).forEach(c=>{if(c.kind==="prop"||c.kind==="wild")props.push({c,col});}));
+  showOverlay("inter",`
+    <div class="disp" style="font-size:22px;margin-bottom:2px">📉 Market Crash!</div>
+    <p class="muted small" style="margin-bottom:10px">Pick <b style="color:var(--gold)">the property you take from ${tp.name}</b>, even from a complete set.</p>
+    <div class="row" style="gap:10px;padding-top:4px;max-height:280px;overflow-y:auto">${props.map(x=>cardHTML(x.c,{small:true,click:true,asColor:x.c.kind==="wild"?x.col:null})).join("")}</div>
+    <p class="muted small" style="margin-top:10px;text-align:center">Tap the property to take.</p>`);
+  setTimeout(()=>{ document.querySelectorAll(".overlay.inter .card").forEach(node=>{ node.onclick=()=>{ socket.emit("crashPick",{cardId:+node.dataset.id},ack); }; }); },0);
+}
 function repoKeepOverlay(it){
   const my=G.players[G.you];
   const props=[]; ORDER.forEach(col=>(my.props[col]||[]).forEach(c=>{if(c.kind==="prop"||c.kind==="wild")props.push({c,col});}));
