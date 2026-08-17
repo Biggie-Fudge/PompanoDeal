@@ -639,7 +639,7 @@ export function stepOnce(g) {
       transfer(g, { fromIdx: t, toIdx: ef.src, dir: "money", label: `$${paid}M` });
       giveDebtChipIfShort(g, t, ef.src, shortfall);
     } else {
-      g.inter = { kind: "pay", payerIdx: t, amount: ef.amount };
+      g.inter = { kind: "pay", payerIdx: t, amount: ef.amount, src: ef.src };
       return "wait";
     }
   }

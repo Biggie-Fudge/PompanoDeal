@@ -366,7 +366,8 @@ io.on("connection", (socket) => {
       if (g.winner != null) return;
       if (!isCurrentPlayer(room, socket.id)) return cb?.({ ok: false, error: "Not your turn." });
       if (g.inter) return cb?.({ ok: false, error: "Resolve the current prompt first." });
-      handler(room, g, g.cur, payload || {});
+      const ret = handler(room, g, g.cur, payload || {});
+      if (ret && ret.softError) return cb?.({ ok: false, error: ret.softError });
       checkWin(g);
       verifyCardCount(room, `action by player ${g.cur}`);
       pushGameViews(room);
@@ -618,6 +619,10 @@ io.on("connection", (socket) => {
   }));
 
   socket.on("endTurn", withTurn((room, g, me) => {
+    // Don't let a turn end while an action chain (rent queue, steal, etc.) is
+    // still resolving — advancing mid-chain corrupts whose turn the effects
+    // land on. The chain auto-drains in a moment; the toast explains the wait.
+    if (g.pend) return { softError: "One sec — the current action is still resolving." };
     g.lastBank = null;
     endTurn(g);
   }));
