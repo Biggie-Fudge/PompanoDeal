@@ -169,8 +169,8 @@ export function payAssets(p) {
   return a;
 }
 export function log(g, msg) {
+  // Full game history is kept for the in-game log and the copy-out bug report.
   g.log.unshift(msg);
-  if (g.log.length > 60) g.log.pop();
   // Collect substantive action lines for the end-of-turn recap.
   if (g.turnActions && !/—.*turn —|reshuffled|discards down|^💬/.test(msg)) {
     g.turnActions.push(msg);
@@ -302,7 +302,17 @@ export function checkWin(g) {
       const acts = (g.turnActions || []).filter(Boolean).filter((l) => !/wins with|🏆/.test(l));
       const finalPlay = acts.length ? acts[acts.length - 1] : `${p.name} completes the third set!`;
       const lp = (g.lastPlacement && g.lastPlacement.playerIdx === i) ? g.lastPlacement : null;
-      const winCol = lp ? lp.col : fullColors(p)[fullColors(p).length - 1];
+      // The featured "winning set" must be a set that is ACTUALLY complete.
+      // The last placement is only used when that color is full; otherwise the
+      // win came from elsewhere (a payment, steal, or wild move completing a
+      // different color), so feature the set that most recently became full.
+      const fulls = fullColors(p);
+      let winCol = (lp && fulls.includes(lp.col)) ? lp.col : null;
+      if (!winCol) {
+        const prev = (g._fullSnap && g._fullSnap[i]) || [];
+        const newly = fulls.filter((c) => !prev.includes(c));
+        winCol = newly[newly.length - 1] || fulls[fulls.length - 1];
+      }
       // The full set the winning card completed, as displayable cards for the slam.
       const winningSetCards = (p.props[winCol] || [])
         .filter((x) => x.kind === "prop" || x.kind === "wild" || x.kind === "action")
@@ -312,7 +322,7 @@ export function checkWin(g) {
         winner: p.name,
         winnerIdx: i,
         finalPlay,
-        winCard: lp ? lp.card : null,          // the card that slammed down (null if via steal)
+        winCard: (lp && lp.col === winCol) ? lp.card : null, // the card that slammed down (null if win came from elsewhere)
         winColor: winCol,                       // color/label of the completing set
         winColorLabel: SETS[winCol] ? SETS[winCol].label : "",
         winColorHex: SETS[winCol] ? SETS[winCol].hex : "#888",
@@ -322,6 +332,9 @@ export function checkWin(g) {
       };
     }
   });
+  // Snapshot each player's full colors AFTER this check, so the next win can
+  // tell which set NEWLY completed (used to feature the right set in the replay).
+  if (g.winner == null) g._fullSnap = g.players.map((p) => fullColors(p));
 }
 
 // Describe what a pending attack threatens, for the dramatic "react" beat shown
@@ -1347,7 +1360,7 @@ export function viewFor(g, playerIdx) {
     plays: g.plays,
     deckCount: g.deck.length,
     discardCount: g.discard.length,
-    log: g.log.slice(0, 14),
+    log: g.log,
     announce: g.announce || null,
     recap: g.recap || null,
     transfer: g.transfer || null,
