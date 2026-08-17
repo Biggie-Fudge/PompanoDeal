@@ -745,6 +745,14 @@ try{ if(typeof speechSynthesis!=="undefined"){ speechSynthesis.getVoices(); spee
 
 function toast(msg){ const t=document.createElement("div");t.className="toast";t.textContent=msg;document.body.appendChild(t);setTimeout(()=>t.remove(),2600); }
 function ack(res){ if(res&&res.ok===false&&res.error) toast(res.error); }
+let logExpanded=false, logScroll=0;
+function fallbackCopy(text){
+  const ta=document.createElement("textarea");
+  ta.value=text; ta.style.position="fixed"; ta.style.opacity="0";
+  document.body.appendChild(ta); ta.select();
+  try{ document.execCommand("copy"); }catch(e){}
+  ta.remove();
+}
 
 /* ============ URL ?room=CODE deep-link support ============ */
 const urlCode = new URLSearchParams(location.search).get("room");
@@ -1135,7 +1143,16 @@ function renderGame(){
         </div>`).join("")}
     </div>
 
-    <div class="log" style="margin-bottom:10px">${G.log.map((m,i)=>`<div style="opacity:${i===0?1:.6}">${m}</div>`).join("")}</div>
+    <div style="margin-bottom:10px">
+      <div class="row" style="justify-content:space-between;align-items:center;margin-bottom:4px">
+        <span class="muted small" style="font-weight:700;letter-spacing:1px">📜 GAME HISTORY · ${(G.log||[]).length} events</span>
+        <span class="row" style="gap:6px">
+          <button class="tbtn slate" style="padding:3px 10px;font-size:11px" onclick="window._logExpand()">${logExpanded?"Collapse":"Expand"}</button>
+          <button class="tbtn teal" style="padding:3px 10px;font-size:11px" onclick="window._copyLog()">📋 Copy for bug report</button>
+        </span>
+      </div>
+      <div class="log" id="gameLog" style="${logExpanded?"max-height:55vh":""}">${G.log.map((m,i)=>`<div style="opacity:${i===0?1:.6}">${m}</div>`).join("")}</div>
+    </div>
 
     <div class="panel" data-seat="${meIdx}" style="border:3px solid rgba(0,161,155,.55)">
       <div class="row" style="justify-content:space-between;margin-bottom:8px;flex-wrap:wrap;gap:8px">
@@ -1179,6 +1196,36 @@ function renderGame(){
     <div style="height:calc(108px + env(safe-area-inset-bottom))"></div>
   `;
   window._end=endTurn;
+  window._logExpand=()=>{ logExpanded=!logExpanded; render(); };
+  window._copyLog=()=>{
+    const lines=[...(G.log||[])].reverse();
+    const setsOf=(p)=>ORDER.filter(c=>(p.props[c]||[]).some(x=>x.kind==="prop"||x.kind==="wild"))
+      .map(c=>`${SETS[c].label}: ${(p.props[c]||[]).map(x=>x.kind==="action"?`[${x.name||"bldg"}]`:(x.kind==="wild"?`Wild(${x.colors==="all"?"any":x.colors.join("/")})`:x.name)).join(", ")}`).join(" | ")||"none";
+    const roomCode=(new URLSearchParams(location.search).get("room"))||"n/a";
+    const rpt=[
+      "POMPANO DEAL GAME REPORT",
+      `Generated: ${new Date().toISOString()} | Room: ${roomCode} | Ruleset: ${G.ruleset} | Deck ${G.deckCount} / Discard ${G.discardCount} | Current turn: ${G.players[G.cur]?G.players[G.cur].name:"?"} (${G.plays} plays left)`,
+      G.pend?`PENDING ACTION: ${G.pend.type} from ${G.players[G.pend.src]?G.players[G.pend.src].name:G.pend.src}${G.pend.amount?` for $${G.pend.amount}M`:""}${G.pend.target!=null?`, next: ${G.players[G.pend.target]?G.players[G.pend.target].name:G.pend.target}`:""}`:"PENDING ACTION: none",
+      G.inter?`OPEN PROMPT: ${G.inter.kind}${G.inter.payerIdx!=null?` for ${G.players[G.inter.payerIdx].name}`:""}${G.inter.pickerIdx!=null?` picker ${G.players[G.inter.pickerIdx].name}`:""}`:"OPEN PROMPT: none",
+      "",
+      "PLAYERS",
+      ...G.players.map((p,i)=>{
+        const head=`${i+1}. ${p.name}${p.isBot?" [BOT]":""}${i===G.you?" [YOU]":""}: bank $${bankTotal(p)}M [${(p.bank||[]).map(c=>"$"+c.value+"M").join(" ")||"empty"}], ${setCount(p)}/3 sets, hand ${p.handCount}${G.ruleset==="nomercy"?`, debt chips ${p.debtChips}${p.owedChips>0?`, IN DEBT x${p.owedChips}`:""}`:""}`;
+        const props=`   table: ${setsOf(p)}`;
+        const hand=(i===G.you&&p.hand)?`   your hand: ${p.hand.map(c=>c.kind==="prop"?c.name:(c.kind==="wild"?`Wild(${c.colors==="all"?"any":c.colors.join("/")})`:(c.kind==="money"?`$${c.value}M`:(c.kind==="rent"?`Rent(${c.colors==="all"?"any":c.colors.join("/")})`:(ACT[c.action]?ACT[c.action].name:c.action))))).join(", ")}`:null;
+        return [head,props,hand].filter(Boolean).join("\n");
+      }),
+      "",
+      `FULL HISTORY (oldest first, ${lines.length} events)`,
+      ...lines.map((m,i)=>`${String(i+1).padStart(4," ")}. ${m}`)
+    ].join("\n");
+    const done=()=>toast("📋 Game history copied");
+    if(navigator.clipboard&&navigator.clipboard.writeText){ navigator.clipboard.writeText(rpt).then(done).catch(()=>{ fallbackCopy(rpt); done(); }); }
+    else { fallbackCopy(rpt); done(); }
+  };
+  // preserve the history scroll position across re-renders
+  const gl=document.getElementById("gameLog");
+  if(gl){ gl.scrollTop=logScroll; gl.onscroll=()=>{ logScroll=gl.scrollTop; }; }
   window._undoBank=()=>{ if(soundOn) SFX.coin(); socket.emit("undoBank",{},ack); };
   updateActionTicker();
   el.querySelectorAll(".emote-bar button").forEach(btn=>btn.onclick=()=>sendEmote(btn.dataset.emote));
