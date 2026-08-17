@@ -471,6 +471,11 @@ function showAnnounce(a){
   const emoji = EMOJI[a.kind] || "🎴";
   const titleColor = a.kind==="justsayno" ? "var(--teal)" : (big ? "#fff" : "var(--gold)");
   const headline = isAction ? ((ACT[a.kind]&&ACT[a.kind].name)||a.kind.toUpperCase()) : (a.kind==="rent" ? "RENT!" : a.kind.toUpperCase());
+  // Big banner title comes from the actual card played, not a hardcoded Deal Breaker.
+  const bigTitle = a.kind==="justsayno" ? "🚫 JUST SAY NO! 🚫"
+    : a.kind==="rainbowwild" ? "🌈 RAINBOW WILD! 🌈"
+    : a.kind==="result" ? "⛓️ INTO DEBT! ⛓️"
+    : `💥 ${(((ACT[a.kind]&&ACT[a.kind].name)||a.kind).toUpperCase())}! 💥`;
 
   // pseudo-card to render with cardHTML
   let cardObj;
@@ -492,7 +497,7 @@ function showAnnounce(a){
   d.innerHTML=`
     ${confetti}
     <div class="${big?'announce-big announce-shake':'announce-card'}" style="text-align:center;max-width:420px">
-      ${big?`<div class="disp" style="font-size:${a.kind==='justsayno'?42:38}px;color:${titleColor};text-shadow:3px 4px 0 rgba(0,0,0,.5);margin-bottom:6px;letter-spacing:1px">${a.kind==='justsayno'?'🚫 JUST SAY NO! 🚫':'💥 DEAL BREAKER! 💥'}</div>`:''}
+      ${big?`<div class="disp" style="font-size:${bigTitle.length>18?30:(a.kind==='justsayno'?42:38)}px;color:${titleColor};text-shadow:3px 4px 0 rgba(0,0,0,.5);margin-bottom:6px;letter-spacing:1px">${bigTitle}</div>`:''}
       <div style="display:flex;align-items:flex-end;justify-content:center;gap:14px">
         <div style="filter:drop-shadow(3px 4px 0 rgba(0,0,0,.4));animation:mascotPop .5s cubic-bezier(.2,1.2,.3,1) both">${mascotSVG(big?150:120,mood)}</div>
         <div style="transform:scale(${big?1.25:1.1});margin-bottom:10px">${cardHTML(cardObj,{})}</div>
