@@ -45,11 +45,6 @@
   @keyframes confetti{0%{transform:translateY(-20px) rotate(0);opacity:1}100%{transform:translateY(420px) rotate(540deg);opacity:0}}
   @keyframes mascotPop{0%{transform:translateY(40px) scale(.6);opacity:0}55%{transform:translateY(-6px) scale(1.05);opacity:1}100%{transform:translateY(0) scale(1);opacity:1}}
   .announce-card{animation:popIn .42s cubic-bezier(.2,1.3,.4,1) both}
-  /* Announce overlays must NEVER block interaction: bots fire these constantly,
-     and a full-screen click trap makes buttons like End Turn feel broken.
-     Clicks pass through everywhere except the announcement itself (tap to dismiss). */
-  .announce-overlay{pointer-events:none}
-  .announce-overlay .announce-card,.announce-overlay .announce-big{pointer-events:auto;cursor:pointer}
   .announce-big{animation:slamIn .5s cubic-bezier(.2,1.2,.3,1) both}
   .announce-shake{animation:shake .5s ease 0.45s}
   .confetti-pc{position:absolute;width:10px;height:14px;border-radius:2px;top:0;animation:confetti 1.4s linear forwards}
@@ -128,25 +123,9 @@
   .threat-eye{display:inline-block;animation:threatEye 1.4s ease-in-out infinite}
   .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
   .card{position:relative;background:var(--face);color:#26303a;border:3px solid var(--outline);border-radius:14px;box-shadow:3px 4px 0 rgba(10,20,24,.5);flex-shrink:0;overflow:visible}
-  /* Rainbow wild: persistent pulsing table marker so it always reads as targetable. */
-  .rainbow-wild-marker::after{content:'';position:absolute;top:3px;right:3px;width:13px;height:13px;border-radius:50%;background:conic-gradient(#e53935,#fb8c00,#fdd835,#43a047,#1e88e5,#8e24aa,#e53935);box-shadow:0 0 0 2px rgba(255,255,255,.9);animation:rainbowPulse 2.4s ease-in-out infinite;pointer-events:none;z-index:6}
-  @keyframes rainbowPulse{0%,100%{transform:scale(1);opacity:1}50%{transform:scale(1.22);opacity:.72}}
-  /* Game point: pulse the set counter when a player sits at 2 of 3 sets. */
-  .game-point{animation:gamePointPulse 1.6s ease-in-out infinite;color:var(--gold)!important;font-weight:800!important}
-  @keyframes gamePointPulse{0%,100%{opacity:1}50%{opacity:.45}}
-  .pay-risk-badge{position:absolute;top:-7px;left:50%;transform:translateX(-50%);z-index:7;font-size:9px;font-weight:800;padding:1px 7px;border-radius:99px;white-space:nowrap;border:1.5px solid #fff;box-shadow:0 2px 4px rgba(0,0,0,.4);pointer-events:none}
   .coin{position:absolute;bottom:-5px;right:-5px;display:flex;align-items:center;justify-content:center;border-radius:50%;background:radial-gradient(circle at 35% 30%,#ffe98f,var(--gold));border:2.5px solid var(--goldd);color:#7a4d00;box-shadow:0 2px 0 rgba(0,0,0,.35);font-weight:700}
   .chip{padding:3px 9px;border-radius:999px;font-weight:700;color:#fff;font-size:10px;border:2px solid rgba(0,0,0,.4);box-shadow:0 2px 0 rgba(0,0,0,.3);text-shadow:0 1px 0 rgba(0,0,0,.3)}
   .overlay{position:fixed;inset:0;z-index:50;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(5,15,17,.82)}
-  .overlay.welcome{z-index:70}
-  .overlay.welcome .modal{max-width:520px;max-height:86vh;overflow-y:auto}
-  .wc-row{display:flex;gap:10px;align-items:flex-start;padding:8px 6px;border-bottom:1px dashed rgba(255,255,255,.12)}
-  .wc-row:last-child{border-bottom:none}
-  .wc-ico{flex-shrink:0;width:40px;height:40px;border-radius:10px;background:var(--coral);border:2px solid rgba(0,0,0,.35);display:flex;align-items:center;justify-content:center;font-size:20px;box-shadow:0 2px 0 rgba(0,0,0,.3)}
-  .wc-name{font-weight:800;font-size:13px;color:#ffd84d}
-  .wc-desc{font-size:12px;color:#cfe2df;line-height:1.35;margin-top:1px}
-  .wc-h{font-family:var(--disp);font-size:15px;letter-spacing:1px;color:var(--teal);margin:14px 0 4px;text-transform:uppercase}
-  .wc-feature{font-size:12.5px;color:#cfe2df;line-height:1.45;padding:3px 0}
   .modal{background:#10373e;border:3px solid #2a6a70;border-radius:24px;box-shadow:0 8px 0 rgba(0,0,0,.35);max-width:760px;width:100%;max-height:88vh;overflow-y:auto;padding:20px}
   .muted{color:#8fc7c1;font-weight:600} .gold{color:var(--gold)} .small{font-size:12px}
   .log{background:#0c282d;border:2.5px solid #173f44;border-radius:16px;padding:10px 12px;font-size:12px;color:#9fd4cd;max-height:96px;overflow-y:auto;font-weight:500}
@@ -215,7 +194,7 @@ const SETS = {
   yellow:{label:"Yellow",size:3,rent:[2,4,6],hex:"#ffd02e"},
   green:{label:"Green",size:3,rent:[2,4,7],hex:"#3fbf5a"},
   darkblue:{label:"Dark Blue",size:2,rent:[3,8],hex:"#3a63d8"},
-  transit:{label:"Railroad",size:4,rent:[1,2,3,4],hex:"#1b1d21"},
+  transit:{label:"Railroad",size:4,rent:[1,2,3,4],hex:"#5d7490"},
   utility:{label:"Utility",size:2,rent:[1,2],hex:"#9cab3c"},
 };
 const ORDER=["brown","lightblue","pink","orange","red","yellow","green","darkblue","transit","utility"];
@@ -250,18 +229,6 @@ const propsIn=(p,c)=>(p.props[c]||[]).filter(x=>x.kind==="prop"||x.kind==="wild"
 const bldsIn=(p,c)=>(p.props[c]||[]).filter(x=>x.kind==="action");
 const isFull=(p,c)=>propsIn(p,c).length>=SETS[c].size;
 const fullColors=p=>ORDER.filter(c=>isFull(p,c));
-// Official rules: overflow can form a second complete set of the same color.
-const setCount=p=>ORDER.reduce((s,c)=>s+Math.floor(propsIn(p,c).length/SETS[c].size),0);
-// Pass Go icon: Super 73 style e-bike (fat tires, long bench seat, battery box).
-const BIKE_SVG=(small)=>`<svg viewBox="0 0 64 40" width="${small?30:42}" height="${small?19:26}" xmlns="http://www.w3.org/2000/svg" fill="none" stroke="#1F4E79" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" style="display:block;margin:${small?2:4}px auto 0">
-  <circle cx="14" cy="29" r="8.5"/><circle cx="14" cy="29" r="3" stroke-width="2"/>
-  <circle cx="50" cy="29" r="8.5"/><circle cx="50" cy="29" r="3" stroke-width="2"/>
-  <path d="M10 13 L34 13" stroke-width="4"/>
-  <path d="M14 29 L18 15"/><path d="M30 14 L34 24 L46 24"/>
-  <rect x="21" y="17" width="10" height="5" rx="1" stroke-width="2.5"/>
-  <path d="M50 29 L44 10"/><path d="M40 9 L48 9"/>
-  <path d="M28 26 L31 29" stroke-width="2.5"/>
-</svg>`;
 // Count "true" wilds (the any-color multi-wilds) a player currently has on the table.
 const trueWilds=p=>{let n=0;ORDER.forEach(c=>(p.props[c]||[]).forEach(x=>{if(x.kind==="wild"&&x.colors==="all")n++;}));return n;};
 const bankTotal=p=>(p.bank||[]).reduce((s,c)=>s+c.value,0);
@@ -476,11 +443,6 @@ function showAnnounce(a){
   const emoji = EMOJI[a.kind] || "🎴";
   const titleColor = a.kind==="justsayno" ? "var(--teal)" : (big ? "#fff" : "var(--gold)");
   const headline = isAction ? ((ACT[a.kind]&&ACT[a.kind].name)||a.kind.toUpperCase()) : (a.kind==="rent" ? "RENT!" : a.kind.toUpperCase());
-  // Big banner title comes from the actual card played, not a hardcoded Deal Breaker.
-  const bigTitle = a.kind==="justsayno" ? "🚫 JUST SAY NO! 🚫"
-    : a.kind==="rainbowwild" ? "🌈 RAINBOW WILD! 🌈"
-    : a.kind==="result" ? "⛓️ INTO DEBT! ⛓️"
-    : `💥 ${(((ACT[a.kind]&&ACT[a.kind].name)||a.kind).toUpperCase())}! 💥`;
 
   // pseudo-card to render with cardHTML
   let cardObj;
@@ -502,7 +464,7 @@ function showAnnounce(a){
   d.innerHTML=`
     ${confetti}
     <div class="${big?'announce-big announce-shake':'announce-card'}" style="text-align:center;max-width:420px">
-      ${big?`<div class="disp" style="font-size:${bigTitle.length>18?30:(a.kind==='justsayno'?42:38)}px;color:${titleColor};text-shadow:3px 4px 0 rgba(0,0,0,.5);margin-bottom:6px;letter-spacing:1px">${bigTitle}</div>`:''}
+      ${big?`<div class="disp" style="font-size:${a.kind==='justsayno'?42:38}px;color:${titleColor};text-shadow:3px 4px 0 rgba(0,0,0,.5);margin-bottom:6px;letter-spacing:1px">${a.kind==='justsayno'?'🚫 JUST SAY NO! 🚫':'💥 DEAL BREAKER! 💥'}</div>`:''}
       <div style="display:flex;align-items:flex-end;justify-content:center;gap:14px">
         <div style="filter:drop-shadow(3px 4px 0 rgba(0,0,0,.4));animation:mascotPop .5s cubic-bezier(.2,1.2,.3,1) both">${mascotSVG(big?150:120,mood)}</div>
         <div style="transform:scale(${big?1.25:1.1});margin-bottom:10px">${cardHTML(cardObj,{})}</div>
@@ -745,14 +707,6 @@ try{ if(typeof speechSynthesis!=="undefined"){ speechSynthesis.getVoices(); spee
 
 function toast(msg){ const t=document.createElement("div");t.className="toast";t.textContent=msg;document.body.appendChild(t);setTimeout(()=>t.remove(),2600); }
 function ack(res){ if(res&&res.ok===false&&res.error) toast(res.error); }
-let logExpanded=false, logScroll=0;
-function fallbackCopy(text){
-  const ta=document.createElement("textarea");
-  ta.value=text; ta.style.position="fixed"; ta.style.opacity="0";
-  document.body.appendChild(ta); ta.select();
-  try{ document.execCommand("copy"); }catch(e){}
-  ta.remove();
-}
 
 /* ============ URL ?room=CODE deep-link support ============ */
 const urlCode = new URLSearchParams(location.search).get("room");
@@ -779,7 +733,7 @@ socket.on("connect", () => {
   }
 });
 socket.on("lobby", (l)=>{ lobby=l; myCode=l.code; if(screen!=="game") screen="lobby"; render(); });
-socket.on("started", ()=>{ lastAnnounceSeq=0; lastRecapSeq=0; lastTransferSeq=0; lastWinReplaySeq=0; winReplayData=null; screen="game"; render(); if(SHOW_WELCOME) setTimeout(welcomeOverlay, 250); });
+socket.on("started", ()=>{ lastAnnounceSeq=0; lastRecapSeq=0; lastTransferSeq=0; lastWinReplaySeq=0; winReplayData=null; screen="game"; render(); });
 socket.on("state", (v)=>{ const prevWinner=G&&G.winner; G=v; screen="game"; maybeAnnounce(v); maybeTransfer(v); maybeRecap(v); maybeWinReplay(v); if(v.winner!=null && prevWinner==null) SFX.win(); render(); });
 socket.on("kicked", ()=>{ toast("You were removed from the room."); reset(); });
 socket.on("disconnect", ()=>{ toast("Disconnected. Reconnecting…"); });
@@ -1038,14 +992,7 @@ function cardHTML(c,opts={}){
   } else if(c.kind==="wild"){
     const cols=c.colors==="all"?null:c.colors;
     inner=`<div style="display:flex;flex-direction:column;height:100%">
-      ${cols?`<div style="display:flex;border-radius:11px 11px 0 0;overflow:hidden;border-bottom:3px solid var(--outline);isolation:isolate;background:#fff">${cols.map(cc=>{
-        const inactive=asColor&&asColor!==cc;
-        // Both halves keep FULL hue (dimming yellow over red composites to brown,
-        // which is a real card color). Inactive half gets a white diagonal slash;
-        // active half gets a checkmark.
-        const slash=inactive?`linear-gradient(135deg,transparent 44%,rgba(255,255,255,.9) 44%,rgba(255,255,255,.9) 56%,transparent 56%),`:"";
-        return `<div style="flex:1;color:#fff;text-align:center;font-weight:700;padding:4px 0;background:${slash}${SETS[cc].hex};font-size:${small?7:8}px;opacity:1;filter:none;mix-blend-mode:normal;text-shadow:0 1px 0 rgba(0,0,0,.35)">${SETS[cc].label}${asColor&&asColor===cc?" ✓":""}</div>`;
-      }).join("")}</div>`
+      ${cols?`<div style="display:flex;border-radius:11px 11px 0 0;overflow:hidden;border-bottom:3px solid var(--outline)">${cols.map(cc=>`<div style="flex:1;color:#fff;text-align:center;font-weight:700;padding:4px 0;background:${SETS[cc].hex};font-size:${small?7:8}px;opacity:${asColor&&asColor!==cc?.35:1};text-shadow:0 1px 0 rgba(0,0,0,.35)">${SETS[cc].label}</div>`).join("")}</div>`
         :`<div style="color:#fff;text-align:center;font-weight:700;padding:4px 0;border-radius:11px 11px 0 0;border-bottom:3px solid var(--outline);background:linear-gradient(90deg,#f04438,#ff8c2e,#ffd02e,#3fbf5a,#3a63d8,#f566b4);font-size:${small?7:8}px;text-shadow:0 1px 0 rgba(0,0,0,.35)">ANY COLOR</div>`}
       <div style="flex:1;display:flex;align-items:center;justify-content:center;font-family:var(--disp);font-size:${small?13:16}px;color:#9aa6a0">WILD</div>
       ${coin(c.value,small)}</div>`;
@@ -1059,12 +1006,12 @@ function cardHTML(c,opts={}){
     inner=`<div style="display:flex;flex-direction:column;height:100%;position:relative">
       <div class="card-info-badge" data-info="${c.action}" title="How to use this card" style="position:absolute;top:${small?2:3}px;right:${small?2:3}px;z-index:5;width:${small?14:17}px;height:${small?14:17}px;border-radius:50%;background:rgba(255,255,255,.9);color:var(--coral);border:1.5px solid var(--coral);font-weight:800;font-size:${small?9:11}px;line-height:${small?11:14}px;text-align:center;cursor:help;box-shadow:0 1px 2px rgba(0,0,0,.3)">ⓘ</div>
       <div style="color:#fff;text-align:center;font-family:var(--disp);padding:2px 0;background:var(--coral);border-radius:11px 11px 0 0;font-size:${small?9:11}px;border-bottom:3px solid var(--outline);text-shadow:0 1px 0 rgba(0,0,0,.3)">ACTION!</div>
-      <div style="text-align:center;font-size:${small?18:26}px;line-height:1.4">${(c.action==="passgo"||c.action==="passgogogo")?BIKE_SVG(small):(EMOJI[c.action]||"🎴")}</div>
+      <div style="text-align:center;font-size:${small?18:26}px;line-height:1.4">${EMOJI[c.action]||"🎴"}</div>
       <div style="flex:1;display:flex;align-items:flex-start;justify-content:center;text-align:center;font-weight:700;padding:0 4px;line-height:1.05;font-size:${small?8.5:10.5}px;color:#37424d">${(ACT[c.action]&&ACT[c.action].name)||c.action||"Action"}</div>
       ${coin(c.value,small)}</div>`;
   }
   const shadow=sel?`0 0 0 4px var(--teal),3px 4px 0 rgba(10,20,24,.5)`:`3px 4px 0 rgba(10,20,24,.5)`;
-  return `<div class="card${c.kind==="wild"&&c.colors==="all"?" rainbow-wild-marker":""}" data-id="${c.id}" style="width:${w}px;height:${h}px;box-shadow:${shadow};${opts.click?'cursor:pointer':''}">${inner}</div>`;
+  return `<div class="card" data-id="${c.id}" style="width:${w}px;height:${h}px;box-shadow:${shadow};${opts.click?'cursor:pointer':''}">${inner}</div>`;
 }
 function setChips(p){
   return ORDER.filter(c=>(p.props[c]||[]).length>0).map(c=>{
@@ -1138,25 +1085,16 @@ function renderGame(){
       ${others.map(({p,i})=>`
         <div data-seat="${i}" style="background:var(--panel);border:2.5px solid var(--pborder);border-radius:18px;box-shadow:0 4px 0 rgba(0,0,0,.3);padding:12px;${i===G.cur?'outline:2.5px solid var(--gold)':''}">
           <div class="row" style="justify-content:space-between"><span style="font-weight:700">${p.isBot?"🤖":"🧑"} ${p.name}${(!p.isBot&&!p.connected)?' <span class="muted small">(away)</span>':''}${trueWilds(p)>0?` <span title="Has a wild property in play" style="font-size:11px;padding:1px 7px;border-radius:99px;background:linear-gradient(90deg,#ff5d52,#ffd84d,#00A19B,#3a63d8);color:#fff;font-weight:700;border:1.5px solid #fff;vertical-align:middle">🌈 WILD${trueWilds(p)>1?` ×${trueWilds(p)}`:''}</span>`:''}${G.ruleset==="nomercy"&&p.debtChips!=null?` <span class="muted small" title="Debt chips remaining">⛓️×${p.debtChips}</span>`:''}${G.ruleset==="nomercy"&&p.owedChips>0?` <span style="font-size:10px;padding:1px 7px;border-radius:99px;background:var(--coral);color:#fff;font-weight:800;vertical-align:middle">IN DEBT</span>`:''}</span><span class="gold small" style="font-weight:700">$${bankTotal(p)}M</span></div>
-          <div class="muted small" style="margin:3px 0 6px">${p.handCount} in hand · <span class="${setCount(p)===2?'game-point':''}">${setCount(p)}/3 sets${setCount(p)===2?' ⚠':''}</span></div>
+          <div class="muted small" style="margin:3px 0 6px">${p.handCount} in hand · ${fullColors(p).length}/3 sets</div>
           <div class="row" style="gap:5px">${setChips(p)||'<span class="muted small">no sets yet</span>'}</div>
         </div>`).join("")}
     </div>
 
-    <div style="margin-bottom:10px">
-      <div class="row" style="justify-content:space-between;align-items:center;margin-bottom:4px">
-        <span class="muted small" style="font-weight:700;letter-spacing:1px">📜 GAME HISTORY · ${(G.log||[]).length} events</span>
-        <span class="row" style="gap:6px">
-          <button class="tbtn slate" style="padding:3px 10px;font-size:11px" onclick="window._logExpand()">${logExpanded?"Collapse":"Expand"}</button>
-          <button class="tbtn teal" style="padding:3px 10px;font-size:11px" onclick="window._copyLog()">📋 Copy for bug report</button>
-        </span>
-      </div>
-      <div class="log" id="gameLog" style="${logExpanded?"max-height:55vh":""}">${G.log.map((m,i)=>`<div style="opacity:${i===0?1:.6}">${m}</div>`).join("")}</div>
-    </div>
+    <div class="log" style="margin-bottom:10px">${G.log.map((m,i)=>`<div style="opacity:${i===0?1:.6}">${m}</div>`).join("")}</div>
 
     <div class="panel" data-seat="${meIdx}" style="border:3px solid rgba(0,161,155,.55)">
       <div class="row" style="justify-content:space-between;margin-bottom:8px;flex-wrap:wrap;gap:8px">
-        <span style="font-weight:700">🧑 ${my.name} <span class="gold small">bank $${bankTotal(my)}M</span> <span class="muted small ${setCount(my)===2?'game-point':''}">· ${setCount(my)}/3 sets</span>${trueWilds(my)>0?` <span title="You have a wild property in play" style="font-size:11px;padding:1px 7px;border-radius:99px;background:linear-gradient(90deg,#ff5d52,#ffd84d,#00A19B,#3a63d8);color:#fff;font-weight:700;border:1.5px solid #fff;vertical-align:middle">🌈 WILD${trueWilds(my)>1?` ×${trueWilds(my)}`:''}</span>`:''}${G.ruleset==="nomercy"&&my.debtChips!=null?` <span class="muted small" title="Your debt chips">⛓️×${my.debtChips}</span>`:''}${G.ruleset==="nomercy"&&my.owedChips>0?` <span style="font-size:10px;padding:1px 7px;border-radius:99px;background:var(--coral);color:#fff;font-weight:800;vertical-align:middle">IN DEBT</span>`:''}${G.cur===meIdx?`<span class="row" style="display:inline-flex;gap:4px;margin-left:8px;vertical-align:middle">${[0,1,2].map(n=>`<span style="width:14px;height:14px;border-radius:50%;background:${n<G.plays?'radial-gradient(circle at 35% 30%,#ffe98f,var(--gold))':'#1c474d'};border:2px solid ${n<G.plays?'var(--goldd)':'#143337'}"></span>`).join("")}</span><span class="muted small" style="margin-left:5px">${G.plays} ${G.plays===1?'play':'plays'} left</span>`:''}</span>
+        <span style="font-weight:700">🧑 ${my.name} <span class="gold small">bank $${bankTotal(my)}M</span> <span class="muted small">· ${fullColors(my).length}/3 sets</span>${trueWilds(my)>0?` <span title="You have a wild property in play" style="font-size:11px;padding:1px 7px;border-radius:99px;background:linear-gradient(90deg,#ff5d52,#ffd84d,#00A19B,#3a63d8);color:#fff;font-weight:700;border:1.5px solid #fff;vertical-align:middle">🌈 WILD${trueWilds(my)>1?` ×${trueWilds(my)}`:''}</span>`:''}${G.ruleset==="nomercy"&&my.debtChips!=null?` <span class="muted small" title="Your debt chips">⛓️×${my.debtChips}</span>`:''}${G.ruleset==="nomercy"&&my.owedChips>0?` <span style="font-size:10px;padding:1px 7px;border-radius:99px;background:var(--coral);color:#fff;font-weight:800;vertical-align:middle">IN DEBT</span>`:''}${G.cur===meIdx?`<span class="row" style="display:inline-flex;gap:4px;margin-left:8px;vertical-align:middle">${[0,1,2].map(n=>`<span style="width:14px;height:14px;border-radius:50%;background:${n<G.plays?'radial-gradient(circle at 35% 30%,#ffe98f,var(--gold))':'#1c474d'};border:2px solid ${n<G.plays?'var(--goldd)':'#143337'}"></span>`).join("")}</span><span class="muted small" style="margin-left:5px">${G.plays} ${G.plays===1?'play':'plays'} left</span>`:''}</span>
         <div class="row" style="gap:6px">
           ${G.canUndoBank?`<button class="tbtn slate" style="border:2px solid var(--gold)" onclick="window._undoBank()" title="Take that card back">↩️ Undo bank</button>`:''}
           ${G.cur===meIdx?`<button class="tbtn ${G.plays===0?'coral':'slate'}" ${myTurn?'':'disabled'} onclick="window._end()">End turn${my.handCount>7?` (discard ${my.handCount-7})`:''}</button>`:''}
@@ -1196,36 +1134,6 @@ function renderGame(){
     <div style="height:calc(108px + env(safe-area-inset-bottom))"></div>
   `;
   window._end=endTurn;
-  window._logExpand=()=>{ logExpanded=!logExpanded; render(); };
-  window._copyLog=()=>{
-    const lines=[...(G.log||[])].reverse();
-    const setsOf=(p)=>ORDER.filter(c=>(p.props[c]||[]).some(x=>x.kind==="prop"||x.kind==="wild"))
-      .map(c=>`${SETS[c].label}: ${(p.props[c]||[]).map(x=>x.kind==="action"?`[${x.name||"bldg"}]`:(x.kind==="wild"?`Wild(${x.colors==="all"?"any":x.colors.join("/")})`:x.name)).join(", ")}`).join(" | ")||"none";
-    const roomCode=(new URLSearchParams(location.search).get("room"))||"n/a";
-    const rpt=[
-      "POMPANO DEAL GAME REPORT",
-      `Generated: ${new Date().toISOString()} | Room: ${roomCode} | Ruleset: ${G.ruleset} | Deck ${G.deckCount} / Discard ${G.discardCount} | Current turn: ${G.players[G.cur]?G.players[G.cur].name:"?"} (${G.plays} plays left)`,
-      G.pend?`PENDING ACTION: ${G.pend.type} from ${G.players[G.pend.src]?G.players[G.pend.src].name:G.pend.src}${G.pend.amount?` for $${G.pend.amount}M`:""}${G.pend.target!=null?`, next: ${G.players[G.pend.target]?G.players[G.pend.target].name:G.pend.target}`:""}`:"PENDING ACTION: none",
-      G.inter?`OPEN PROMPT: ${G.inter.kind}${G.inter.payerIdx!=null?` for ${G.players[G.inter.payerIdx].name}`:""}${G.inter.pickerIdx!=null?` picker ${G.players[G.inter.pickerIdx].name}`:""}`:"OPEN PROMPT: none",
-      "",
-      "PLAYERS",
-      ...G.players.map((p,i)=>{
-        const head=`${i+1}. ${p.name}${p.isBot?" [BOT]":""}${i===G.you?" [YOU]":""}: bank $${bankTotal(p)}M [${(p.bank||[]).map(c=>"$"+c.value+"M").join(" ")||"empty"}], ${setCount(p)}/3 sets, hand ${p.handCount}${G.ruleset==="nomercy"?`, debt chips ${p.debtChips}${p.owedChips>0?`, IN DEBT x${p.owedChips}`:""}`:""}`;
-        const props=`   table: ${setsOf(p)}`;
-        const hand=(i===G.you&&p.hand)?`   your hand: ${p.hand.map(c=>c.kind==="prop"?c.name:(c.kind==="wild"?`Wild(${c.colors==="all"?"any":c.colors.join("/")})`:(c.kind==="money"?`$${c.value}M`:(c.kind==="rent"?`Rent(${c.colors==="all"?"any":c.colors.join("/")})`:(ACT[c.action]?ACT[c.action].name:c.action))))).join(", ")}`:null;
-        return [head,props,hand].filter(Boolean).join("\n");
-      }),
-      "",
-      `FULL HISTORY (oldest first, ${lines.length} events)`,
-      ...lines.map((m,i)=>`${String(i+1).padStart(4," ")}. ${m}`)
-    ].join("\n");
-    const done=()=>toast("📋 Game history copied");
-    if(navigator.clipboard&&navigator.clipboard.writeText){ navigator.clipboard.writeText(rpt).then(done).catch(()=>{ fallbackCopy(rpt); done(); }); }
-    else { fallbackCopy(rpt); done(); }
-  };
-  // preserve the history scroll position across re-renders
-  const gl=document.getElementById("gameLog");
-  if(gl){ gl.scrollTop=logScroll; gl.onscroll=()=>{ logScroll=gl.scrollTop; }; }
   window._undoBank=()=>{ if(soundOn) SFX.coin(); socket.emit("undoBank",{},ack); };
   updateActionTicker();
   el.querySelectorAll(".emote-bar button").forEach(btn=>btn.onclick=()=>sendEmote(btn.dataset.emote));
@@ -1254,6 +1162,13 @@ function renderGame(){
         if(card.kind==="wild"){
           const node=[...el.querySelectorAll('.card')].find(n=>n.dataset.id==card.id && n.closest('.hand')===null);
           if(node){ node.style.cursor="pointer"; node.style.outline="2px dashed rgba(255,216,77,.7)"; node.title="Tap to move this wild to another color"; node.onclick=()=>chooseWildMove(card,col); }
+        }
+        if(card.kind==="action"&&card.action==="shack"){
+          const elig=ORDER.filter(c2=>c2!==col&&propsIn(my,c2).length>0&&!bldsIn(my,c2).some(b=>b.action==="shack"));
+          if(elig.length){
+            const node=[...el.querySelectorAll('.card')].find(n=>n.dataset.id==card.id && n.closest('.hand')===null);
+            if(node){ node.style.cursor="pointer"; node.style.outline="2px dashed rgba(255,216,77,.7)"; node.title="Tap to move this Shack to another color"; node.onclick=()=>{pickerState={kind:"moveShack",card,fromColor:col,elig};renderPicker();}; }
+          }
         }
       });
     });
@@ -1345,8 +1260,6 @@ function renderInter(){
     payOverlay(it);
   } else if(it.kind==="debtchip" && it.payerIdx===meIdx){
     debtChipOverlay(it);
-  } else if(it.kind==="crashpick" && it.pickerIdx===meIdx){
-    crashPickOverlay(it);
   } else if(it.kind==="repokeep" && it.payerIdx===meIdx){
     repoKeepOverlay(it);
   } else if(it.kind==="taxkeep" && it.payerIdx===meIdx){
@@ -1355,7 +1268,7 @@ function renderInter(){
     discardOverlay(it);
   } else {
     // spectating someone else's prompt
-    const who=G.players[it.decider!=null?it.decider:(it.payerIdx!=null?it.payerIdx:(it.pickerIdx!=null?it.pickerIdx:G.cur))];
+    const who=G.players[it.decider!=null?it.decider:(it.payerIdx!=null?it.payerIdx:G.cur)];
     showOverlay("inter",`<div style="text-align:center;padding:10px"><div class="disp" style="font-size:18px">Waiting…</div><p class="muted" style="margin-top:6px">${who?who.name:"A player"} is responding.</p></div>`);
   }
 }
@@ -1373,43 +1286,19 @@ function summarize(pend){
 }
 function payOverlay(it){
   const my=G.players[G.you];
-  // Creditor comes from the inter itself first; pend can be gone by the time we
-  // render. If we can't identify a creditor, render WITHOUT crashing — an
-  // unrendered pay prompt wedges the whole game (End Turn blocks on it forever).
-  const credIdx = (it.src!=null?it.src:(G.pend?G.pend.src:null));
-  const creditor = credIdx!=null?G.players[credIdx]:null;
-  // Set-completion risk: would handing this card over complete one of the
-  // creditor's sets — or hand them the game outright?
-  const riskOf=(a)=>{
-    if(a.loc==="bank"||!creditor) return null;
-    const c=a.card;
-    const colsToCheck = c.kind==="prop" ? [c.color] : (c.colors==="all" ? ORDER : (c.colors||[]));
-    let completes=false;
-    for(const col of colsToCheck){
-      const have=propsIn(creditor,col).length;
-      if(have>0 && have<SETS[col].size && have+1>=SETS[col].size){ completes=true; break; }
-    }
-    if(!completes) return null;
-    return (setCount(creditor)+1>=3) ? "win" : "complete";
-  };
   const assets=[];
-  (my.bank||[]).forEach(c=>assets.push({card:c,loc:"bank",risk:null}));
-  ORDER.forEach(col=>(my.props[col]||[]).forEach(c=>{ if(!(c.kind==="wild"&&c.colors==="all")){ const a={card:c,loc:col}; a.risk=riskOf(a); assets.push(a);} }));
-  // Cash first, safe property next, set-completing cards after, game-winning cards last.
-  const rank={null:0,complete:1,win:2};
-  assets.sort((a,b)=>(a.loc==="bank"?-1:0)-(b.loc==="bank"?-1:0) || rank[a.risk]-rank[b.risk]);
+  (my.bank||[]).forEach(c=>assets.push({card:c,loc:"bank"}));
+  ORDER.forEach(col=>(my.props[col]||[]).forEach(c=>{ if(!(c.kind==="wild"&&c.colors==="all")) assets.push({card:c,loc:col}); }));
   if(!pickerState||pickerState.kind!=="pay") pickerState={kind:"pay",sel:[]};
   const sel=pickerState.sel;
   const total=assets.filter(a=>sel.includes(a.card.id)).reduce((s,a)=>s+a.card.value,0);
   const ok=total>=it.amount || sel.length===assets.length;
-  const anyRisk=assets.some(a=>a.risk);
   showOverlay("inter",`
     <div class="muted small" style="text-transform:uppercase;letter-spacing:2px">Payment due</div>
-    <div class="disp" style="font-size:22px;margin:2px 0 4px">Pay ${creditor?creditor.name:""} $${it.amount}M</div>
+    <div class="disp" style="font-size:22px;margin:2px 0 4px">Pay ${G.players[G.pend.src].name} $${it.amount}M</div>
     <p class="muted small" style="margin-bottom:10px">No change is given. If you can't cover it, hand over everything.</p>
-    ${anyRisk?`<p class="small" style="margin:-4px 0 10px;font-weight:700"><span style="color:var(--gold)">⚠ completes their set</span> · <span style="color:#ff6b61">☠ WINS them the game</span></p>`:''}
-    <div class="row" style="gap:10px;max-height:260px;overflow-y:auto;padding-top:10px">
-      ${assets.map(a=>`<span style="position:relative;display:inline-block">${a.risk?`<span class="pay-risk-badge" style="background:${a.risk==='win'?'#c0392b':'var(--gold)'};color:${a.risk==='win'?'#fff':'#5a3d00'}">${a.risk==='win'?'☠ WINS GAME':'⚠ COMPLETES SET'}</span>`:''}${cardHTML(a.card,{small:true,selected:sel.includes(a.card.id),asColor:a.loc!=="bank"&&a.card.kind==="wild"?a.loc:null,click:true})}</span>`).join("") || '<span class="muted">Nothing to pay with.</span>'}
+    <div class="row" style="gap:10px;max-height:260px;overflow-y:auto;padding-top:4px">
+      ${assets.map(a=>cardHTML(a.card,{small:true,selected:sel.includes(a.card.id),asColor:a.loc!=="bank"&&a.card.kind==="wild"?a.loc:null,click:true})).join("") || '<span class="muted">Nothing to pay with.</span>'}
     </div>
     <div class="row" style="margin-top:12px;gap:12px">
       <span style="font-weight:700;color:${total>=it.amount?'#8aef9f':'var(--gold)'}">Selected: $${total}M</span>
@@ -1432,17 +1321,6 @@ function debtChipOverlay(it){
   setTimeout(()=>{ document.querySelectorAll(".overlay.inter .card").forEach(node=>{ node.onclick=()=>{ socket.emit("settleDebtChip",{cardId:+node.dataset.id},ack); }; }); },0);
 }
 /* No Mercy: Repossession hit you — pick the ONE property to keep. */
-/* No Mercy: YOUR Market Crash — pick which property to take from this opponent. */
-function crashPickOverlay(it){
-  const tp=G.players[it.targetIdx];
-  const props=[]; ORDER.forEach(col=>(tp.props[col]||[]).forEach(c=>{if(c.kind==="prop"||c.kind==="wild")props.push({c,col});}));
-  showOverlay("inter",`
-    <div class="disp" style="font-size:22px;margin-bottom:2px">📉 Market Crash!</div>
-    <p class="muted small" style="margin-bottom:10px">Pick <b style="color:var(--gold)">the property you take from ${tp.name}</b>, even from a complete set.</p>
-    <div class="row" style="gap:10px;padding-top:4px;max-height:280px;overflow-y:auto">${props.map(x=>cardHTML(x.c,{small:true,click:true,asColor:x.c.kind==="wild"?x.col:null})).join("")}</div>
-    <p class="muted small" style="margin-top:10px;text-align:center">Tap the property to take.</p>`);
-  setTimeout(()=>{ document.querySelectorAll(".overlay.inter .card").forEach(node=>{ node.onclick=()=>{ socket.emit("crashPick",{cardId:+node.dataset.id},ack); }; }); },0);
-}
 function repoKeepOverlay(it){
   const my=G.players[G.you];
   const props=[]; ORDER.forEach(col=>(my.props[col]||[]).forEach(c=>{if(c.kind==="prop"||c.kind==="wild")props.push({c,col});}));
@@ -1580,6 +1458,10 @@ function renderPicker(){
     showOverlay("picker",`<div class="disp" style="font-size:20px;margin-bottom:12px">Shack on which color?</div>${ps.elig.map(c=>`<button class="tbtn" style="width:100%;text-align:left;margin-bottom:8px;background:${SETS[c].hex}" data-c="${c}">${SETS[c].label} · rent → $${rentFor(G.players[G.you],c)+5}M</button>`).join("")}${close}`);
     document.querySelectorAll(".overlay.picker .tbtn[data-c]").forEach(n=>n.onclick=()=>emitAction(ps.card,{color:n.dataset.c}));
   }
+  else if(ps.kind==="moveShack"){
+    showOverlay("picker",`<div class="disp" style="font-size:20px;margin-bottom:4px">Move Shack to which color?</div><p class="muted small" style="margin-bottom:12px">Free move — doesn't use a play.</p>${ps.elig.map(c=>`<button class="tbtn" style="width:100%;text-align:left;margin-bottom:8px;background:${SETS[c].hex}" data-c="${c}">${SETS[c].label} · rent → $${rentFor(G.players[G.you],c)+5}M</button>`).join("")}${close}`);
+    document.querySelectorAll(".overlay.picker .tbtn[data-c]").forEach(n=>n.onclick=()=>{socket.emit("moveBuilding",{cardId:ps.card.id,fromColor:ps.fromColor,toColor:n.dataset.c},ack);pickerState=null;});
+  }
   else if(ps.kind==="superslyPick"){
     showOverlay("picker",`<div class="disp" style="font-size:20px;margin-bottom:4px">Sweep which color?</div><p class="muted small" style="margin-bottom:12px">Takes every matching property from all players.</p>${ps.cols.map(c=>{const cnt=others.reduce((s,o)=>s+(G.players[o.i].props[c]||[]).filter(x=>x.kind==="prop"||x.kind==="wild").length,0);return `<button class="tbtn" style="width:100%;text-align:left;margin-bottom:8px;background:${SETS[c].hex}" data-c="${c}">${SETS[c].label} · ${cnt} card${cnt===1?"":"s"} on the table</button>`;}).join("")}${close}`);
     document.querySelectorAll(".overlay.picker .tbtn[data-c]").forEach(n=>n.onclick=()=>emitAction(ps.card,{color:n.dataset.c}));
@@ -1630,110 +1512,6 @@ function showHowTo(){
     <button class="tbtn coral" style="width:100%;margin-top:12px" onclick="document.querySelector('.overlay.inter').remove()">Got it! 🏖️</button>`);
 }
 function showOverlay(cls,html){ const d=document.createElement("div"); d.className="overlay "+cls; d.innerHTML=`<div class="modal">${html}</div>`; document.body.appendChild(d); }
-
-/* ============ Welcome splash: NO MERCY beginner tutorial ============
-   Written for someone who has NEVER played. Shows every time a new game
-   starts. MANUAL CONTROL: flip SHOW_WELCOME to false and redeploy when
-   you want it gone. */
-const SHOW_WELCOME = true;
-// Learn-first order: the three classics you must know, then the 12 No Mercy exclusives.
-const WELCOME_CORE_CARDS = ["justsayno","dealbreaker","doublerent"];
-const WELCOME_NM_CARDS = ["passgogogo","goagain","shack","unfairtrade","yoink","forceddebt","heist","taxcollector","toughluck","marketcrash","repossession","supersly"];
-const WELCOME_CLASSIC_CARDS = ["justsayno","dealbreaker","slydeal","forceddeal","debtcollector","birthday","passgo","house","hotel","doublerent"];
-// Beginner "why you care" tip per card.
-const WELCOME_TIPS = {
-  justsayno:"Save it for the big attacks, not a $2M rent.",
-  dealbreaker:"The moment anyone finishes a set, these start flying. Expect it.",
-  doublerent:"Costs one of your 3 plays, so it needs 2 plays free.",
-  slydeal:"Grab the card that finishes YOUR set. Complete sets are safe from it.",
-  forceddeal:"Give junk, take gold. Trade a dead-end card for one you need.",
-  debtcollector:"Aim it at whoever just collected a big rent.",
-  birthday:"Free money from the whole table. Play it early and often.",
-  passgo:"Almost always worth playing. More cards, more options.",
-  house:"Drop it on the complete set you charge rent with most.",
-  hotel:"Stacks on a House for even bigger rent. Save the pair for your money set.",
-  passgogogo:"Best when your hand is nearly empty. Free ammo.",
-  goagain:"ALWAYS play it as your last card. You get a whole new turn.",
-  shack:"Cheap rent boost. Stack it on the set you charge with most.",
-  unfairtrade:"Empty your bank into plays first, THEN swap into their fat bank.",
-  yoink:"Aim it at whoever just collected a big rent.",
-  forceddebt:"Steals a card from their hand before they can use it.",
-  heist:"Punishes everyone who hoarded cash. You pick the best card each.",
-  taxcollector:"Point it at the richest bank on the table.",
-  toughluck:"Deadly right after someone draws to 7 with Pass Go, Go, Go!",
-  marketcrash:"Yes, it can rip a card out of a COMPLETE set. Ruthless.",
-  repossession:"The leader-killer. They keep one property, lose the rest.",
-  supersly:"Pick the color YOU need. It vacuums that color off every table.",
-};
-function welcomeIcon(k){
-  if(k==="passgogogo") return BIKE_SVG(true);
-  return EMOJI[k]||"🎴";
-}
-function welcomeCardRow(k){
-  return `<div class="wc-row">
-    <div class="wc-ico">${welcomeIcon(k)}</div>
-    <div><div class="wc-name">${ACT[k].name}</div>
-    <div class="wc-desc">${ACT[k].how.replace(/^NO MERCY\.\s*/,"")}</div>
-    <div class="wc-desc" style="color:#8fd8d2;font-style:italic">Tip: ${WELCOME_TIPS[k]||""}</div></div>
-  </div>`;
-}
-function welcomeOverlay(){
-  if(document.querySelector(".overlay.welcome")) return;
-  const isNM = !!(G && G.ruleset==="nomercy");
-  const paySection = `
-    <div class="wc-h">💸 Paying a debt (read this twice)</div>
-    <div class="wc-feature">When you owe money you pay from your <b>bank first, then your table properties</b>. <b>No change is given</b>: pay a $2M debt with a $5M card and the $3M is gone. Watch the badges when you pay: <span style="color:var(--gold)">⚠ completes their set</span> and <span style="color:#ff6b61">☠ WINS them the game</span>. Never hand over a ☠ card if you have any other choice.${isNM
-      ? ` Can't cover the debt at all? You hand over <b>everything</b> and take a ⛓️ <b>debt chip</b>: at the start of your next turn you must give that player one card from your hand before you play.`
-      : ` Can't cover the debt at all? You hand over <b>everything you have</b> and play on.`}</div>`;
-  const cardsSection = isNM ? `
-    <div class="wc-h">⚡ Learn these three first</div>
-    ${WELCOME_CORE_CARDS.map(welcomeCardRow).join("")}
-    <div class="wc-h">🔥 The 12 No Mercy powers</div>
-    ${WELCOME_NM_CARDS.map(welcomeCardRow).join("")}
-    <div class="wc-h">⛓️ Debt chips</div>
-    <div class="wc-feature">Everyone starts with 3. Going broke costs you one, and Forced Debt takes one directly. Each chip owed means handing your creditor a hand card at the start of your turn.</div>` : `
-    <div class="wc-h">⚡ The 10 action cards</div>
-    ${WELCOME_CLASSIC_CARDS.map(welcomeCardRow).join("")}`;
-  const strategy = `
-    <div class="wc-h">🧠 Beginner strategy, spoon-fed</div>
-    <div class="wc-feature"><b>1. Bank money in your first turns.</b> An empty bank means you pay debts with your properties. That's how beginners lose.</div>
-    ${isNM
-      ? `<div class="wc-feature"><b>2. But don't hoard cash.</b> Heist, Tax Collector, and Unfair Trade all feast on fat banks. Keep enough to cover a rent hit, spend the rest.</div>`
-      : `<div class="wc-feature"><b>2. Guard your almost-done sets.</b> Sly Deal and Forced Deal target loose properties. The fastest way to lose a card is leaving it one short of complete for too long.</div>`}
-    <div class="wc-feature"><b>3. Finish cheap sets first.</b> Brown and Light Blue need only 2 and 3 cards. Two quick sets puts you at game point while others are still building.</div>
-    <div class="wc-feature"><b>4. Hold your Just Say No.</b> Blocking a $3M rent feels good. Blocking a Deal Breaker wins games.</div>
-    <div class="wc-feature"><b>5. Watch the gold pulse.</b> When any player's counter pulses at 2/3 sets, the table should gang up. If it's YOU, expect incoming fire.</div>
-    <div class="wc-feature"><b>6. Pay smart.</b> Feed low-value properties and odd cash. The ☠ badge exists because handing over the winning card is the #1 rookie mistake.</div>
-    ${isNM
-      ? `<div class="wc-feature"><b>7. Sequence your plays.</b> Go Again always goes last. Double The Rent needs 2 plays free. Tough Luck right after someone refills their hand.</div>`
-      : `<div class="wc-feature"><b>7. Build the rent machine.</b> House then Hotel on your money set, then Double The Rent (it needs 2 plays free). One collection can fund the rest of your game.</div>`}`;
-  showOverlay("welcome",`
-    <div style="text-align:center">
-      <div style="font-size:34px;line-height:1">🏖️</div>
-      <div class="disp" style="font-size:23px;margin:4px 0 2px">Welcome to Pompano Deal${isNM?": NO MERCY":""}</div>
-      <div class="muted small" style="margin-bottom:6px">Never played? Perfect. Two minutes and you'll be dangerous.</div>
-    </div>
-
-    <div class="wc-h">🏆 The goal</div>
-    <div class="wc-feature">Be the first player to complete <b>3 full property sets</b>. Every color needs a different number of cards to finish (Brown needs 2, Pink needs 3, Railroads need 4). The colored chips above your cards show your progress, like <b>Pink 2/3</b>. Bonus rule: extra cards of a color you already finished can build a SECOND set of that color, and it counts.</div>
-
-    <div class="wc-h">🔁 Your turn, three steps</div>
-    <div class="wc-feature"><b>1. Draw 2 cards.</b> (Empty hand? You draw 5 instead.)</div>
-    <div class="wc-feature"><b>2. Make up to 3 plays.</b> A "play" is putting ONE card on the table: bank money, lay a property, or fire an action. You never have to use all 3.</div>
-    <div class="wc-feature"><b>3. Tap End Turn.</b> If you're holding more than 7 cards, the extras are discarded, so don't hoard.</div>
-
-    <div class="wc-h">🃏 The five kinds of cards</div>
-    <div class="wc-feature">💵 <b>Money</b> goes to your bank. This is what you pay debts with. <u>You can NEVER pay from your hand</u>, only from your bank and table, so bank early.</div>
-    <div class="wc-feature">🏠 <b>Properties</b> go on your table. Match colors to finish sets. <b>Wilds</b> count as either of their two printed colors, and you can move them between colors on your turn. The 🌈 <b>Rainbow Wild</b> is any color you want, but it's worth $0, it pulses so the whole table sees it, and it can be stolen like anything else.</div>
-    <div class="wc-feature">🧾 <b>Rent</b> makes EVERY opponent pay you for a color you own on the table. The any-color Wild Rent hits one player instead. More cards in the set = higher rent${isNM?", and a Shack adds $5M":", and a House or Hotel adds even more"}.</div>
-    <div class="wc-feature">⚡ <b>Actions</b> are the powers listed below. Not useful right now? Any action can be banked as money instead.</div>
-    <div class="wc-feature">🚫 <b>Just Say No</b> cancels an action played against you, and yes, a Just Say No can be cancelled by another Just Say No.</div>
-    ${paySection}
-    ${cardsSection}
-    ${strategy}
-    <p class="muted small" style="margin-top:10px;text-align:center">Forget something mid-game? Tap the ⓘ on any action card.</p>
-    <button class="tbtn teal" style="width:100%;margin-top:10px;font-size:17px" onclick="this.closest('.overlay').remove()">Let's Deal! 🌴</button>`);
-}
 
 /* ============ PWA: service worker + install guide ============ */
 if ("serviceWorker" in navigator) {
