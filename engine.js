@@ -10,7 +10,7 @@ export const SETS = {
   yellow:    { label: "Yellow",     size: 3, rent: [2, 4, 6],    hex: "#ffd02e", cost: 3, names: ["Lola's", "Martoni's", "Rainbow Palace"] },
   green:     { label: "Green",      size: 3, rent: [2, 4, 7],    hex: "#3fbf5a", cost: 4, names: ["Haulover Beach", "Deerfield Beach", "Pompano Beach"] },
   darkblue:  { label: "Dark Blue",  size: 2, rent: [3, 8],       hex: "#3a63d8", cost: 4, names: ["Cheetah's", "Peppermint Hippo"] },
-  transit:   { label: "Railroad",   size: 4, rent: [1, 2, 3, 4], hex: "#1b1d21", cost: 2, names: ["Brightline", "Tri-Rail", "Sun Rail", "Uber Brown"] },
+  transit:   { label: "Railroad",   size: 4, rent: [1, 2, 3, 4], hex: "#5d7490", cost: 2, names: ["Brightline", "Tri-Rail", "Sun Rail", "Uber Brown"] },
   utility:   { label: "Utility",    size: 2, rent: [1, 2],       hex: "#9cab3c", cost: 2, names: ["SeaTow", "TowBoatUS"] },
 };
 export const ORDER = ["brown", "lightblue", "pink", "orange", "red", "yellow", "green", "darkblue", "transit", "utility"];
@@ -145,10 +145,6 @@ export const propsIn = (p, c) => (p.props[c] || []).filter((x) => x.kind === "pr
 export const bldsIn = (p, c) => (p.props[c] || []).filter((x) => x.kind === "action");
 export const isFull = (p, c) => propsIn(p, c).length >= SETS[c].size;
 export const fullColors = (p) => ORDER.filter((c) => isFull(p, c));
-// Official rules: overflow properties can form a SECOND complete set of the same
-// color (e.g. 8 railroads = 2 sets). Rent stays capped per pile (see rentFor),
-// but set counting toward the 3-set win uses floor(count / size) per color.
-export const setCount = (p) => ORDER.reduce((s, c) => s + Math.floor(propsIn(p, c).length / SETS[c].size), 0);
 export const bankTotal = (p) => p.bank.reduce((s, c) => s + c.value, 0);
 
 export function rentFor(p, c) {
@@ -169,8 +165,8 @@ export function payAssets(p) {
   return a;
 }
 export function log(g, msg) {
-  // Full game history is kept for the in-game log and the copy-out bug report.
   g.log.unshift(msg);
+  if (g.log.length > 60) g.log.pop();
   // Collect substantive action lines for the end-of-turn recap.
   if (g.turnActions && !/—.*turn —|reshuffled|discards down|^💬/.test(msg)) {
     g.turnActions.push(msg);
@@ -292,7 +288,7 @@ export function checkWin(g) {
     }
   }
   g.players.forEach((p, i) => {
-    if (setCount(p) >= 3) {
+    if (fullColors(p).length >= 3) {
       g.winner = i;
       g.inter = { kind: "gameover" };
       log(g, `🏆 ${p.name} wins with 3 complete sets!`);
@@ -302,17 +298,7 @@ export function checkWin(g) {
       const acts = (g.turnActions || []).filter(Boolean).filter((l) => !/wins with|🏆/.test(l));
       const finalPlay = acts.length ? acts[acts.length - 1] : `${p.name} completes the third set!`;
       const lp = (g.lastPlacement && g.lastPlacement.playerIdx === i) ? g.lastPlacement : null;
-      // The featured "winning set" must be a set that is ACTUALLY complete.
-      // The last placement is only used when that color is full; otherwise the
-      // win came from elsewhere (a payment, steal, or wild move completing a
-      // different color), so feature the set that most recently became full.
-      const fulls = fullColors(p);
-      let winCol = (lp && fulls.includes(lp.col)) ? lp.col : null;
-      if (!winCol) {
-        const prev = (g._fullSnap && g._fullSnap[i]) || [];
-        const newly = fulls.filter((c) => !prev.includes(c));
-        winCol = newly[newly.length - 1] || fulls[fulls.length - 1];
-      }
+      const winCol = lp ? lp.col : fullColors(p)[fullColors(p).length - 1];
       // The full set the winning card completed, as displayable cards for the slam.
       const winningSetCards = (p.props[winCol] || [])
         .filter((x) => x.kind === "prop" || x.kind === "wild" || x.kind === "action")
@@ -322,19 +308,16 @@ export function checkWin(g) {
         winner: p.name,
         winnerIdx: i,
         finalPlay,
-        winCard: (lp && lp.col === winCol) ? lp.card : null, // the card that slammed down (null if win came from elsewhere)
+        winCard: lp ? lp.card : null,          // the card that slammed down (null if via steal)
         winColor: winCol,                       // color/label of the completing set
         winColorLabel: SETS[winCol] ? SETS[winCol].label : "",
         winColorHex: SETS[winCol] ? SETS[winCol].hex : "#888",
         winningSetCards,                        // full completing set, for the re-enactment
         sets: fullColors(p).map((col) => ({ label: SETS[col].label, hex: SETS[col].hex })),
-        setCount: setCount(p),
+        setCount: fullColors(p).length,
       };
     }
   });
-  // Snapshot each player's full colors AFTER this check, so the next win can
-  // tell which set NEWLY completed (used to feature the right set in the replay).
-  if (g.winner == null) g._fullSnap = g.players.map((p) => fullColors(p));
 }
 
 // Describe what a pending attack threatens, for the dramatic "react" beat shown
@@ -537,25 +520,28 @@ export function stepOnce(g) {
       transfer(g, { fromIdx: t, toIdx: ef.src, dir: "property", label: `${SETS[ef.color].label} ×${taken.length}` });
     }
   } else if (ef.type === "marketcrash") {
+    // Take one property from this target: prefer one that completes the attacker's set, else highest value.
     const tp = g.players[t], sp = g.players[ef.src];
-    const stealable = [];
-    ORDER.forEach((col) => (tp.props[col] || []).forEach((c) => { if (c.kind === "prop" || c.kind === "wild") stealable.push({ card: c, col }); }));
-    if (!stealable.length) {
-      log(g, `📉 ${tp.name} has no properties for the crash to take. Whiff!`);
-    } else if (!sp.isBot) {
-      // Human attackers CHOOSE which property to take from each opponent.
-      g.inter = { kind: "crashpick", pickerIdx: ef.src, targetIdx: t };
-      return "wait";
-    } else {
-      // Bot attacker: prefer a card that completes its set, else highest value.
-      let best = null, bestScore = -1;
-      stealable.forEach(({ card: c, col }) => {
+    let best = null, bestScore = -1;
+    ORDER.forEach((col) => {
+      (tp.props[col] || []).forEach((c) => {
+        if (c.kind !== "prop" && c.kind !== "wild") return;
         const effCol = c.kind === "prop" ? c.color : col;
         const completes = SETS[effCol] && (SETS[effCol].size - propsIn(sp, effCol).length === 1) ? 100 : 0;
         const score = completes + (c.value || 0);
         if (score > bestScore) { bestScore = score; best = { card: c, col }; }
       });
-      resolveMarketCrash(g, t, ef.src, best.card.id);
+    });
+    if (best) {
+      tp.props[best.col] = (tp.props[best.col] || []).filter((c) => c.id !== best.card.id);
+      if (!tp.props[best.col].length) delete tp.props[best.col];
+      const dest = best.card.kind === "prop" ? best.card.color : best.col;
+      if (best.card.kind === "wild") best.card.color = dest;
+      if (!sp.props[dest]) sp.props[dest] = [];
+      sp.props[dest].push(best.card);
+      log(g, `📉 ${sp.name} crashes the market — takes ${cardLabel(best.card)} from ${tp.name}.`);
+      announce(g, { kind: "result", actor: ef.src, target: t, impact: `📉 ${sp.name} took ${cardLabel(best.card)} from ${tp.name}` });
+      transfer(g, { fromIdx: t, toIdx: ef.src, dir: "property", label: cardLabel(best.card) });
     }
   } else if (ef.type === "toughluck") {
     // Take ALL cards of the named type from the target's hand into the attacker's hand.
@@ -626,8 +612,7 @@ export function stepOnce(g) {
     const assets = payAssets(payer);
     const tot = assets.reduce((s, a) => s + a.card.value, 0);
     if (tot === 0) {
-      const hasRainbow = ORDER.some((col) => (payer.props[col] || []).some((c) => c.kind === "wild" && c.colors === "all"));
-      log(g, `${payer.name} has nothing of value to pay${ef.amount != null ? ` (owed $${ef.amount}M)` : ""}.${hasRainbow ? " Their Rainbow Wild is worth $0 and can't be used as payment." : ""}`);
+      log(g, `${payer.name} has nothing to pay${ef.amount != null ? ` (owed $${ef.amount}M)` : ""}.`);
       giveDebtChipIfShort(g, t, ef.src, ef.amount || 0);
     }
     else if (payer.isBot) {
@@ -650,17 +635,13 @@ export function stepOnce(g) {
       transfer(g, { fromIdx: t, toIdx: ef.src, dir: "money", label: `$${paid}M` });
       giveDebtChipIfShort(g, t, ef.src, shortfall);
     } else {
-      g.inter = { kind: "pay", payerIdx: t, amount: ef.amount, src: ef.src };
+      g.inter = { kind: "pay", payerIdx: t, amount: ef.amount };
       return "wait";
     }
   }
   ef.queue.shift();
   ef.jsn = null;
   checkWin(g);
-  // Chain fully drained: clear pend NOW. Leaving an empty-queue husk behind
-  // wedges anything that treats "pend exists" as "action still resolving"
-  // (the endTurn guard), because nothing re-calls stepOnce on a human's turn.
-  if (g.pend && !g.pend.queue.length) { g.pend = null; return "done"; }
   return (g.pend && g.pend.queue.length && !g.inter && g.winner == null) ? "more" : "done";
 }
 
@@ -833,25 +814,6 @@ function setValue(pl, col) {
 
 // Repossession: the target keeps the property with keepId; everything else on their
 // table (props + wilds) is given away round-robin. Orphaned buildings are discarded.
-// Market Crash: move ONE chosen property (by id) from target's table to the attacker's.
-// Used by bot auto-pick and by the human crashpick prompt. Returns false if invalid.
-export function resolveMarketCrash(g, tIdx, srcIdx, cardId) {
-  const tp = g.players[tIdx], sp = g.players[srcIdx];
-  let found = null;
-  ORDER.forEach((col) => (tp.props[col] || []).forEach((c) => { if (c.id === cardId && (c.kind === "prop" || c.kind === "wild")) found = { card: c, col }; }));
-  if (!found) return false;
-  tp.props[found.col] = (tp.props[found.col] || []).filter((c) => c.id !== found.card.id);
-  if (!tp.props[found.col].length) delete tp.props[found.col];
-  const dest = found.card.kind === "prop" ? found.card.color : found.col;
-  if (found.card.kind === "wild") found.card.color = dest;
-  if (!sp.props[dest]) sp.props[dest] = [];
-  sp.props[dest].push(found.card);
-  log(g, `📉 ${sp.name} crashes the market — takes ${cardLabel(found.card)} from ${tp.name}.`);
-  announce(g, { kind: "result", actor: srcIdx, target: tIdx, impact: `📉 ${sp.name} took ${cardLabel(found.card)} from ${tp.name}` });
-  transfer(g, { fromIdx: tIdx, toIdx: srcIdx, dir: "property", label: cardLabel(found.card) });
-  return true;
-}
-
 export function resolveRepossession(g, tIdx, srcIdx, keepId) {
   const tp = g.players[tIdx];
   const surrendered = [];
@@ -1222,6 +1184,26 @@ export function botStep(g) {
     }
   }
 
+  // Rescue a stranded Shack (its pile lost all its properties): move it to our best color. Free.
+  if (g.ruleset === "nomercy") {
+    for (const col of ORDER) {
+      const arr = p.props[col] || [];
+      const shack = arr.find((x) => x.kind === "action" && x.action === "shack");
+      if (shack && propsIn(p, col).length === 0) {
+        const dest = ORDER.filter((c2) => c2 !== col && propsIn(p, c2).length > 0 && !bldsIn(p, c2).some((b) => b.action === "shack"))
+          .sort((a, b) => propsIn(p, b).length - propsIn(p, a).length)[0];
+        if (dest) {
+          p.props[col] = arr.filter((x) => x.id !== shack.id);
+          if (!p.props[col].length) delete p.props[col];
+          if (!p.props[dest]) p.props[dest] = [];
+          p.props[dest].push(shack);
+          log(g, `${p.name} moves a Shack to ${SETS[dest].label} (+$5M rent).`);
+          return true;
+        }
+      }
+    }
+  }
+
   // Go Again: play as our LAST action for a whole fresh turn.
   c = p.hand.find((x) => x.action === "goagain");
   if (c && g.plays === 1) {
@@ -1361,7 +1343,7 @@ export function viewFor(g, playerIdx) {
     plays: g.plays,
     deckCount: g.deck.length,
     discardCount: g.discard.length,
-    log: g.log,
+    log: g.log.slice(0, 14),
     announce: g.announce || null,
     recap: g.recap || null,
     transfer: g.transfer || null,

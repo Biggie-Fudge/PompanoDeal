@@ -8,7 +8,7 @@ import { dirname, join } from "path";
 import {
   createGame, viewFor, step, stepOnce, endTurn, advance, botStep, checkWin,
   removeHand, placeProp, draw, log, announce, banner, transfer, endOfTurnAlerts, rentFor, propsIn, isFull, fullColors,
-  bldsIn, payAssets, transferAssets, bankTotal, cardLabel, giveDebtChipIfShort, settleOneDebtChip, resolveRepossession, resolveTaxCollector, resolveMarketCrash, SETS, ORDER, ACT,
+  bldsIn, payAssets, transferAssets, bankTotal, cardLabel, giveDebtChipIfShort, settleOneDebtChip, resolveRepossession, resolveTaxCollector, SETS, ORDER, ACT,
 } from "./engine.js";
 import { initTelemetry, record as tRecord, buildReport, isEnabled as tEnabled } from "./telemetry.js";
 import { activeTheme, activeThemeId } from "./themes.js";
@@ -118,31 +118,7 @@ function pushGameViews(room) {
 // Drive bot turns + auto-advance through bot-only pending steps, with small delays
 // How long to pause between individual log-worthy events so humans can follow
 // bot-vs-bot action (payments, steals, JSN counters, and each bot play).
-const STEP_DELAY = Number(process.env.STEP_DELAY_MS) || 2000;
-
-// Watchdog: an action chain (g.pend) should always be draining, waiting on a
-// human prompt (g.inter), or gone. If one sits still with no prompt for several
-// seconds, something wedged. Log it loudly for the Render logs, clear empty
-// husks, and kick the pump to self-heal instead of freezing the table.
-setInterval(() => {
-  rooms.forEach((room) => {
-    const g = room.game;
-    if (!g || g.winner != null || !g.pend || g.inter) { if (g) g._pendWatch = null; return; }
-    const sig = `${g.pend.type}:${(g.pend.queue || []).length}`;
-    if (!g._pendWatch || g._pendWatch.sig !== sig) { g._pendWatch = { sig, since: Date.now() }; return; }
-    const stalledMs = Date.now() - g._pendWatch.since;
-    if (stalledMs < 8000) return;
-    if (!(g.pend.queue || []).length) {
-      console.warn(`[PEND-WATCHDOG] Room ${room.code}: clearing drained pend husk (${sig}) stalled ${stalledMs}ms`);
-      g.pend = null;
-    } else {
-      console.warn(`[PEND-WATCHDOG] Room ${room.code}: pend ${sig} stalled ${stalledMs}ms with no prompt, kicking pump`);
-    }
-    g._pendWatch = null;
-    pushGameViews(room);
-    pumpBots(room);
-  });
-}, 4000);
+const STEP_DELAY = 2000;
 
 function pumpBots(room) {
   const g = room.game;
@@ -390,8 +366,7 @@ io.on("connection", (socket) => {
       if (g.winner != null) return;
       if (!isCurrentPlayer(room, socket.id)) return cb?.({ ok: false, error: "Not your turn." });
       if (g.inter) return cb?.({ ok: false, error: "Resolve the current prompt first." });
-      const ret = handler(room, g, g.cur, payload || {});
-      if (ret && ret.softError) return cb?.({ ok: false, error: ret.softError });
+      handler(room, g, g.cur, payload || {});
       checkWin(g);
       verifyCardCount(room, `action by player ${g.cur}`);
       pushGameViews(room);
@@ -416,17 +391,7 @@ io.on("connection", (socket) => {
     if (card.kind === "prop") { removeHand(p, cardId); placeProp(p, card, g, me); g.plays--; g.lastBank = null; log(g, `${p.name} plays ${cardLabel(card)}.`); return; }
     if (card.kind === "wild") {
       const col = (card.colors === "all" ? ORDER : card.colors).includes(as) ? as : (card.colors === "all" ? "pink" : card.colors[0]);
-      removeHand(p, cardId); card.color = col; placeProp(p, card, g, me); g.plays--; g.lastBank = null;
-      if (card.colors === "all") {
-        // Rainbow wild transparency: the whole table gets told, loudly. It can be
-        // targeted by Sly Deal, Forced Deal, Super Sly, or a Deal Breaker on that set.
-        log(g, `🌈 ${p.name} plays a RAINBOW WILD as ${SETS[col].label}!`);
-        announce(g, { kind: "rainbowwild", actor: me, impact: `🌈 Rainbow Wild → ${SETS[col].label}!`, big: true });
-      } else {
-        log(g, `${p.name} plays a wild as ${SETS[col].label}.`);
-        announce(g, { kind: "wild", actor: me, impact: `Wild → ${SETS[col].label}` });
-      }
-      return;
+      removeHand(p, cardId); card.color = col; placeProp(p, card, g, me); g.plays--; g.lastBank = null; log(g, `${p.name} plays a wild as ${SETS[col].label}.`); announce(g, { kind: "wild", actor: me, impact: `Wild → ${SETS[col].label}` }); return;
     }
     // Rent or action card banked as money (any non-property card with a value).
     if (as === "bank") {
@@ -617,6 +582,23 @@ io.on("connection", (socket) => {
     stepOnce(g);
   }));
 
+  // Relocate a Shack to another of your colors (free, like moving a wild). This is
+  // how a Shack stranded on an emptied pile (e.g. after Market Crash) gets rescued.
+  socket.on("moveBuilding", withTurn((room, g, me, { cardId, fromColor, toColor }) => {
+    const p = g.players[me];
+    if (!validColor(fromColor) || !validColor(toColor) || fromColor === toColor) return;
+    const arr = p.props[fromColor] || [];
+    const card = arr.find((x) => x.id === cardId && x.kind === "action" && x.action === "shack");
+    if (!card) return;
+    if (propsIn(p, toColor).length === 0) return;                      // must land on a real property
+    if (bldsIn(p, toColor).some((b) => b.action === "shack")) return;  // one shack per pile
+    p.props[fromColor] = arr.filter((x) => x.id !== cardId);
+    if (!p.props[fromColor].length) delete p.props[fromColor];
+    if (!p.props[toColor]) p.props[toColor] = [];
+    p.props[toColor].push(card);
+    log(g, `${p.name} moves a Shack to ${SETS[toColor].label} (+$5M rent).`);
+  }));
+
   socket.on("moveWild", withTurn((room, g, me, { cardId, fromColor, toColor }) => {
     const p = g.players[me];
     const arr = p.props[fromColor] || [];
@@ -634,20 +616,10 @@ io.on("connection", (socket) => {
     p.props[fromColor] = arr.filter((x) => x.id !== cardId);
     if (!p.props[fromColor].length) delete p.props[fromColor];
     card.color = toColor; placeProp(p, card, g, me);
-    if (card.colors === "all") {
-      log(g, `🌈 ${p.name} moves their RAINBOW WILD to ${SETS[toColor].label}!`);
-      announce(g, { kind: "rainbowwild", actor: me, impact: `🌈 Rainbow Wild → ${SETS[toColor].label}!` });
-    } else {
-      log(g, `${p.name} moves a wild to ${SETS[toColor].label}.`);
-    }
+    log(g, `${p.name} moves a wild to ${SETS[toColor].label}.`);
   }));
 
   socket.on("endTurn", withTurn((room, g, me) => {
-    // Don't let a turn end while an action chain (rent queue, steal, etc.) is
-    // still resolving — advancing mid-chain corrupts whose turn the effects
-    // land on. The chain auto-drains in a moment; the toast explains the wait.
-    if (g.pend && g.pend.queue && g.pend.queue.length) { return { softError: "One sec, the current action is still resolving." }; }
-    g.pend = null; // clear any drained husk defensively
     g.lastBank = null;
     endTurn(g);
   }));
@@ -715,22 +687,6 @@ io.on("connection", (socket) => {
   });
 
   // No Mercy: the Repossession target picks the ONE property they keep.
-  // No Mercy: the Market Crash ATTACKER picks which property to take from each opponent.
-  socket.on("crashPick", ({ cardId }, cb) => {
-    const room = rooms.get(socket.data.code);
-    if (!room || !room.game) return;
-    const g = room.game;
-    if (g.inter?.kind !== "crashpick") return;
-    const seat = room.seats[g.inter.pickerIdx];
-    if (seat?.sid !== socket.id) return cb?.({ ok: false, error: "Not your pick." });
-    const ok = resolveMarketCrash(g, g.inter.targetIdx, g.inter.pickerIdx, cardId);
-    if (!ok) return cb?.({ ok: false, error: "Pick one of their properties." });
-    g.pend.queue.shift(); g.pend.jsn = null; g.inter = null;
-    checkWin(g); stepOnce(g);
-    pushGameViews(room); pumpBots(room);
-    cb?.({ ok: true });
-  });
-
   socket.on("repoKeep", ({ cardId }, cb) => {
     const room = rooms.get(socket.data.code);
     if (!room || !room.game) return;
